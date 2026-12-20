@@ -1,6 +1,6 @@
-# Contributing to ArcLauncher
+# Contributing to PowerLauncher
 
-Thank you for your interest in contributing to ArcLauncher! We welcome contributions from everyone.
+Thank you for your interest in contributing to PowerLauncher! We welcome contributions from everyone.
 
 Please review this guide before submitting an issue or pull request.
 
@@ -22,8 +22,8 @@ This project and everyone participating in it is governed by our [Code of Conduc
 
 2. **Clone the repository**:
    ```bash
-   git clone https://github.com/meddouribadis/arclauncher.git
-   cd arclauncher
+   git clone https://github.com/The-Power-0/PowerLauncher.git
+   cd PowerLauncher
    ```
 
 3. **Install dependencies**:
@@ -54,15 +54,15 @@ or `github` flavor.
    ```
    (`flutter devices` lists the emulator id.)
 3. If you install the APK manually, note that debug builds use the
-   application ID `com.omeda.arc.debug`:
+   application ID `com.power.powerlauncher.debug`:
    ```bash
    fvm flutter build apk --flavor play --debug
    adb install -r build/app/outputs/flutter-apk/app-play-debug.apk
-   adb shell am start -n com.omeda.arc.debug/com.omeda.arc.MainActivity
+   adb shell am start -n com.power.powerlauncher.debug/com.omeda.arc.MainActivity
    ```
 4. To test launcher behavior, set it as the HOME app:
    ```bash
-   adb shell cmd package set-home-activity com.omeda.arc.debug/com.omeda.arc.MainActivity
+   adb shell cmd package set-home-activity com.power.powerlauncher.debug/com.omeda.arc.MainActivity
    ```
    then press HOME on the emulator.
 
