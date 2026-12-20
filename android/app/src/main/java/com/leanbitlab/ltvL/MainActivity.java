@@ -164,6 +164,7 @@ public class MainActivity extends FlutterActivity {
 
     @Override
     protected void onDestroy() {
+        WallpaperRefreshReceiver.setListener(null);
         imageExecutor.shutdown();
         unregisterReceiver(clockChangeReceiver);
         super.onDestroy();
@@ -176,6 +177,11 @@ public class MainActivity extends FlutterActivity {
         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
 
         methodChannel = new MethodChannel(messenger, METHOD_CHANNEL);
+        WallpaperRefreshReceiver.setListener(() -> {
+            if (methodChannel != null) {
+                methodChannel.invokeMethod("wallpaperRefreshRequested", null);
+            }
+        });
         methodChannel.setMethodCallHandler((call, result) -> {
             switch (call.method) {
                 // The two intent queries plus N label loads must not block the
@@ -221,6 +227,8 @@ public class MainActivity extends FlutterActivity {
                     }
                 }
                 case "getWallpaperProviders" -> result.success(getWallpaperProviders());
+                case "consumeWallpaperRefreshRequest" ->
+                        result.success(WallpaperRefreshReceiver.consumePending(this));
                 case "getPluginWallpaper" -> {
                     String uuid = (String) call.arguments();
                     imageExecutor.execute(() -> {
@@ -695,7 +703,7 @@ public class MainActivity extends FlutterActivity {
     private List<Map<String, Serializable>> getWallpaperProviders() {
         List<Map<String, Serializable>> providers = new ArrayList<>();
         Intent intent = new Intent(WALLPAPER_PROVIDER_ACTION);
-        List<ResolveInfo> services = getPackageManager().queryIntentServices(intent, 0);
+        List<ResolveInfo> services = getPackageManager().queryIntentServices(intent, PackageManager.GET_META_DATA);
 
         for (ResolveInfo resolveInfo : services) {
             ServiceInfo serviceInfo = resolveInfo.serviceInfo;
@@ -726,7 +734,7 @@ public class MainActivity extends FlutterActivity {
             return null;
         }
         List<ResolveInfo> services =
-                getPackageManager().queryIntentServices(new Intent(WALLPAPER_PROVIDER_ACTION), 0);
+                getPackageManager().queryIntentServices(new Intent(WALLPAPER_PROVIDER_ACTION), PackageManager.GET_META_DATA);
         for (ResolveInfo resolveInfo : services) {
             if (resolveInfo.serviceInfo == null || resolveInfo.serviceInfo.metaData == null) {
                 continue;

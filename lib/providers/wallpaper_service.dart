@@ -69,6 +69,10 @@ class WallpaperService extends ChangeNotifier {
   Timer? _pluginTimer;
   String? _lastPluginUuid;
   String? _pluginWallpaperVideoUri;
+  bool _pluginRefreshRunning = false;
+  bool _pluginRefreshQueued = false;
+  int _pluginGeneration = 0;
+  bool _disposed = false;
 
   /// Current plugin video wallpaper, streamed from the provider; only exposed
   /// while a provider is selected.
@@ -120,6 +124,7 @@ class WallpaperService extends ChangeNotifier {
 
   WallpaperService(this._settingsService) : _wallpaper = null {
     _settingsService.addListener(_onSettingsChanged);
+    FLauncherChannel.setWallpaperRefreshHandler(() => unawaited(_onExternalWallpaperRefresh()));
     _init();
   }
 
@@ -151,7 +156,9 @@ class WallpaperService extends ChangeNotifier {
     final pluginUuid = _settingsService.wallpaperProviderUuid;
     if (_initialized && pluginUuid != _lastPluginUuid) {
       _lastPluginUuid = pluginUuid;
-      _updatePluginState();
+      _pluginGeneration++;
+      _pluginWallpaperVideoUri = null;
+      _updatePluginState(force: true);
       _updateWallpaper(force: true);
     }
     if (_initialized && _slideshowConfig != _lastSlideshowConfig) {
@@ -181,6 +188,8 @@ class WallpaperService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    FLauncherChannel.setWallpaperRefreshHandler(null);
     _settingsService.removeListener(_onSettingsChanged);
     _timer?.cancel();
     _slideshowTimer?.cancel();
@@ -194,6 +203,7 @@ class WallpaperService extends ChangeNotifier {
 
   Future<void> _init() async {
     final directory = await getApplicationDocumentsDirectory();
+    if (_disposed) return;
     _wallpaperFile = File("${directory.path}/wallpaper");
     _wallpaperDayFile = File("${directory.path}/wallpaper_day");
     _wallpaperNightFile = File("${directory.path}/wallpaper_night");
@@ -219,7 +229,8 @@ class WallpaperService extends ChangeNotifier {
     _updateSlideshowState();
     _updateOpenverseState();
     _updateRedditState();
-    _updatePluginState();
+    final pending = await _channel.consumeWallpaperRefreshRequest();
+    if (!_disposed) _updatePluginState(force: pending);
   }
 
   void _updateSlideshowState() {
@@ -301,30 +312,65 @@ class WallpaperService extends ChangeNotifier {
     _updateWallpaper(force: true);
   }
 
-  void _updatePluginState() {
+  void _updatePluginState({bool force = false}) {
     _pluginTimer?.cancel();
     _pluginTimer = null;
     final uuid = _settingsService.wallpaperProviderUuid;
-    if (uuid == null || !_initialized) {
+    if (uuid == null || !_initialized || _disposed) {
       _pluginWallpaperVideoUri = null;
       return;
     }
-    _pluginTimer = Timer.periodic(pluginWallpaperRefresh, (_) => _advancePluginWallpaper());
+    _pluginTimer = Timer.periodic(pluginWallpaperRefresh, (_) => unawaited(refreshPluginWallpaper()));
     final file = _pluginWallpaperFile;
-    // Reuse the cached wallpaper after a reboot unless it is missing or already due for a change.
-    if (file == null ||
+    if (force ||
+        file == null ||
         !file.existsSync() ||
         DateTime.now().difference(file.lastModifiedSync()) >= pluginWallpaperRefresh) {
-      _advancePluginWallpaper();
+      unawaited(refreshPluginWallpaper());
     }
   }
 
-  Future<void> _advancePluginWallpaper() async {
-    final uuid = _settingsService.wallpaperProviderUuid;
-    if (uuid == null || !_initialized) return;
+  Future<void> _onExternalWallpaperRefresh() async {
+    if (!_initialized || _disposed) return; // _init consumes any queued request
+    if (await _channel.consumeWallpaperRefreshRequest()) {
+      await refreshPluginWallpaper();
+    }
+  }
+
+  /// Fetch the selected provider immediately. At most one fetch is active and
+  /// repeated requests coalesce into one follow-up; periodic polling remains.
+  Future<void> refreshPluginWallpaper() async {
+    if (_disposed || !_initialized || _settingsService.wallpaperProviderUuid == null) return;
+    if (_pluginRefreshRunning) {
+      _pluginRefreshQueued = true;
+      return;
+    }
+    _pluginRefreshRunning = true;
+    try {
+      do {
+        _pluginRefreshQueued = false;
+        final uuid = _settingsService.wallpaperProviderUuid;
+        if (uuid == null || _disposed) break;
+        final generation = _pluginGeneration;
+        try {
+          await _fetchPluginWallpaper(uuid, generation);
+        } catch (_) {
+          // Keep the existing background on provider or disk failure.
+          // Periodic polling and the next explicit request can retry.
+        }
+      } while (_pluginRefreshQueued && !_disposed);
+    } finally {
+      _pluginRefreshRunning = false;
+    }
+  }
+
+  bool _isCurrentPlugin(String uuid, int generation) =>
+      !_disposed && generation == _pluginGeneration &&
+      _settingsService.wallpaperProviderUuid == uuid;
+
+  Future<void> _fetchPluginWallpaper(String uuid, int generation) async {
     final wallpaper = await _channel.getPluginWallpaper(uuid);
-    // The selection may have changed while the fetch was in flight.
-    if (_settingsService.wallpaperProviderUuid != uuid) return;
+    if (!_isCurrentPlugin(uuid, generation)) return;
 
     if (wallpaper.type == "video" && (wallpaper.uri?.isNotEmpty ?? false)) {
       _pluginWallpaperVideoUri = wallpaper.uri;
@@ -333,11 +379,22 @@ class WallpaperService extends ChangeNotifier {
     }
     if (wallpaper.type != "image" || (wallpaper.bytes?.isEmpty ?? true)) return;
 
-    _pluginWallpaperVideoUri = null;
     final file = _pluginWallpaperFile;
     if (file == null) return;
-    await file.writeAsBytes(wallpaper.bytes!, flush: true);
-    _updateWallpaper(force: true);
+    final temporary = File("${file.path}.pending");
+    try {
+      // Keep the cached file untouched until a complete replacement is ready.
+      await temporary.writeAsBytes(wallpaper.bytes!, flush: true);
+      if (!_isCurrentPlugin(uuid, generation)) return;
+      // The small same-filesystem rename is atomic, including over an existing
+      // image; no await between checking selection and replacing the file.
+      temporary.renameSync(file.path);
+      _pluginWallpaperVideoUri = null;
+      await FileImage(file).evict();
+      if (_isCurrentPlugin(uuid, generation)) _updateWallpaper(force: true);
+    } finally {
+      if (temporary.existsSync()) temporary.deleteSync();
+    }
   }
 
   void _updateTimerState() {

@@ -30,6 +30,7 @@ class FLauncherChannel {
 
   static VoidCallback? _homePressedHandler;
   static VoidCallback? _clockChangedHandler;
+  static VoidCallback? _wallpaperRefreshHandler;
 
   /// Called when HOME is pressed while the launcher is already on screen.
   static void setHomePressedHandler(VoidCallback? onHomePressed) {
@@ -43,10 +44,26 @@ class FLauncherChannel {
     _syncMethodCallHandler();
   }
 
-  /// Both events share the method channel, whose call handler is a single
-  /// slot; dispatch every known method from one installed handler.
+  static void setWallpaperRefreshHandler(VoidCallback? onRefresh) {
+    _wallpaperRefreshHandler = onRefresh;
+    _syncMethodCallHandler();
+  }
+
+  /// Atomically consume a pending request captured by the Android receiver.
+  /// Missing native support is a no-op (e.g. in widget tests).
+  Future<bool> consumeWallpaperRefreshRequest() async {
+    try {
+      return await _methodChannel.invokeMethod<bool>('consumeWallpaperRefreshRequest') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// The events share one method-channel call handler.
   static void _syncMethodCallHandler() {
-    if (_homePressedHandler == null && _clockChangedHandler == null) {
+    if (_homePressedHandler == null && _clockChangedHandler == null && _wallpaperRefreshHandler == null) {
       _methodChannel.setMethodCallHandler(null);
       return;
     }
@@ -56,6 +73,8 @@ class FLauncherChannel {
           _homePressedHandler?.call();
         case 'clockChanged':
           _clockChangedHandler?.call();
+        case 'wallpaperRefreshRequested':
+          _wallpaperRefreshHandler?.call();
       }
     });
   }

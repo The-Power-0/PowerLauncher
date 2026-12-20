@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -293,6 +294,94 @@ void main() {
 
       expect(File("./wallpaper_plugin").existsSync(), isFalse);
       expect(wallpaperService.wallpaper, isNull);
+    });
+
+    test("explicit refresh coalesces requests and invalidates the cached image", () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('me.efesser.flauncher/method');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final first = Completer<Map<String, Object>>();
+      var calls = 0;
+      final file = File("./wallpaper_plugin");
+      if (file.existsSync()) file.deleteSync();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'getPluginWallpaper') return null;
+        calls++;
+        if (calls == 1) return first.future;
+        return {'type': 'image', 'bytes': Uint8List.fromList([0x20, 0x21])};
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        if (file.existsSync()) file.deleteSync();
+      });
+
+      final service = WallpaperService(_createSettingsService(wallpaperProviderUuid: 'plugin-uuid'));
+      addTearDown(service.dispose);
+      for (var n = 0; calls == 0 && n < 200; n++) {
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
+      expect(calls, 1);
+      await service.refreshPluginWallpaper();
+      await service.refreshPluginWallpaper();
+      await service.refreshPluginWallpaper();
+      expect(calls, 1); // The first request is still in flight.
+      first.complete({'type': 'image', 'bytes': Uint8List.fromList([0x10])});
+      for (var n = 0; n < 200; n++) {
+        if (calls == 2 && file.existsSync() && file.lengthSync() == 2 && service.wallpaper is FileImage) break;
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
+      expect(calls, 2);
+      expect(await file.readAsBytes(), [0x20, 0x21]);
+      expect(service.wallpaper, isA<FileImage>());
+    });
+
+    test("a pending native refresh bypasses a fresh cached wallpaper on startup", () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('me.efesser.flauncher/method');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final file = File("./wallpaper_plugin");
+      await file.writeAsBytes([0x01]);
+      var requests = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'consumeWallpaperRefreshRequest') return true;
+        if (call.method == 'getPluginWallpaper') {
+          requests++;
+          return {'type': 'image', 'bytes': Uint8List.fromList([0x02, 0x03])};
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        if (file.existsSync()) file.deleteSync();
+      });
+      final service = WallpaperService(_createSettingsService(wallpaperProviderUuid: 'plugin-uuid'));
+      addTearDown(service.dispose);
+      for (var n = 0; n < 200; n++) {
+        if (requests == 1 && file.existsSync() && file.lengthSync() == 2) break;
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
+      expect(requests, 1);
+      expect(await file.readAsBytes(), [0x02, 0x03]);
+    });
+
+    test("explicit refresh is a no-op when no provider is selected", () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('me.efesser.flauncher/method');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var requests = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'getPluginWallpaper') requests++;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final service = WallpaperService(_createSettingsService());
+      addTearDown(service.dispose);
+      for (var n = 0; !service.isInitialized && n < 200; n++) {
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
+      expect(service.isInitialized, isTrue);
+      await service.refreshPluginWallpaper();
+      expect(requests, 0);
     });
 
     test("streams plugin video wallpapers instead of downloading them", () async {
