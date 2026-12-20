@@ -63,7 +63,7 @@
         android:banner="@drawable/banner"
         android:fullBackupContent="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Arc Launcher"
+        android:label="PowerLauncher"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true">
         <!--
@@ -75,7 +75,7 @@
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />
         <activity
-            android:name=".MainActivity"
+            android:name="com.omeda.arc.MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:exported="true"
             android:hardwareAccelerated="true"
@@ -99,9 +99,9 @@
         </activity>
 
         <service
-            android:name=".ClockScreensaverService"
+            android:name="com.omeda.arc.ClockScreensaverService"
             android:exported="true"
-            android:label="Arc Launcher Clock"
+            android:label="PowerLauncher Clock"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

@@ -1,1 +1,1 @@
-An open-source, Flutter-based alternative launcher for Android TV.
+A customizable open-source Android TV and Fire TV home screen.

@@ -66,7 +66,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.omeda.arc"
+        applicationId "com.power.powerlauncher"
         compileSdk 36
         minSdkVersion flutter.minSdkVersion
         targetSdk 35
@@ -149,9 +149,9 @@ android {
         variant.outputs.all { output ->
             def abi = output.getFilter(com.android.build.OutputFile.ABI)
             if (abi != null) {
-                outputFileName = "arc-launcher-${abi}-${variant.buildType.name}.apk"
+                outputFileName = "powerlauncher-${abi}-${variant.buildType.name}.apk"
             } else {
-                outputFileName = "arc-launcher-universal-${variant.buildType.name}.apk"
+                outputFileName = "powerlauncher-universal-${variant.buildType.name}.apk"
             }
         }
     }

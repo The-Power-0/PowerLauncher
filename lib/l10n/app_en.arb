@@ -1,5 +1,5 @@
 {
-    "aboutFlauncher": "About Arc Launcher",
+    "aboutFlauncher": "About PowerLauncher",
     "addCategory": "Add category",
     "addSection": "Add section",
     "alphabetical": "Alphabetical",
@@ -145,10 +145,10 @@
     },
     "updateInstallButton": "Install",
     "updateInstallPermissionTitle": "Installer permission required",
-    "updateInstallPermissionBody": "Allow Arc Launcher to install unknown apps, then retry the update.",
+    "updateInstallPermissionBody": "Allow PowerLauncher to install unknown apps, then retry the update.",
     "updateOpenPermissionSettingsButton": "Open permission settings",
     "updateErrorGeneric": "Update check failed. Please try again.",
-    "textAboutDialog": "Arc Launcher is an open-source launcher for Android TV, based on LTvLauncher.\n\nSource code available at {repoUrl}.",
+    "textAboutDialog": "PowerLauncher is an open-source launcher for Android TV, based on LTvLauncher.\n\nSource code available at {repoUrl}.",
     "@textAboutDialog": {
         "placeholders": {
             "repoUrl": {

@@ -1,0 +1,653 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="11360"
+   height="8000"
+   viewBox="0 0 1420 1000"
+   shape-rendering="geometricPrecision"
+   version="1.1"
+   id="svg86"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <title
+     id="title1">PowerLauncher — Power Home master logo</title>
+  <desc
+     id="desc1">Original PowerLauncher brand artwork. Vector geometry and gradient fills only. No raster images or external assets.</desc>
+  <defs
+     id="defs57">
+    <linearGradient
+       id="base"
+       x1=".1"
+       y1="0"
+       x2=".9"
+       y2="1">
+      <stop
+         stop-color="#152443"
+         id="stop1" />
+      <stop
+         offset=".32"
+         stop-color="#0d1732"
+         id="stop2" />
+      <stop
+         offset=".72"
+         stop-color="#0a1026"
+         id="stop3" />
+      <stop
+         offset="1"
+         stop-color="#060817"
+         id="stop4" />
+    </linearGradient>
+    <linearGradient
+       id="baseEdge"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         stop-color="#345171"
+         id="stop5" />
+      <stop
+         offset=".42"
+         stop-color="#182744"
+         id="stop6" />
+      <stop
+         offset="1"
+         stop-color="#281c41"
+         id="stop7" />
+    </linearGradient>
+    <radialGradient
+       id="aura"
+       cx=".54"
+       cy=".48"
+       r=".72">
+      <stop
+         stop-color="#2863c4"
+         stop-opacity=".24"
+         id="stop8" />
+      <stop
+         offset=".54"
+         stop-color="#342774"
+         stop-opacity=".10"
+         id="stop9" />
+      <stop
+         offset="1"
+         stop-color="#0d1129"
+         stop-opacity="0"
+         id="stop10" />
+    </radialGradient>
+    <linearGradient
+       id="house"
+       gradientUnits="userSpaceOnUse"
+       x1="125"
+       y1="240"
+       x2="899"
+       y2="820">
+      <stop
+         stop-color="#77ffff"
+         id="stop11" />
+      <stop
+         offset=".19"
+         stop-color="#00d4ff"
+         id="stop12" />
+      <stop
+         offset=".42"
+         stop-color="#0786fa"
+         id="stop13" />
+      <stop
+         offset=".68"
+         stop-color="#554bff"
+         id="stop14" />
+      <stop
+         offset=".85"
+         stop-color="#aa44ed"
+         id="stop15" />
+      <stop
+         offset="1"
+         stop-color="#f470ef"
+         id="stop16" />
+    </linearGradient>
+    <linearGradient
+       id="houseRim"
+       gradientUnits="userSpaceOnUse"
+       x1="140"
+       y1="200"
+       x2="883"
+       y2="845">
+      <stop
+         stop-color="#e7ffff"
+         id="stop17" />
+      <stop
+         offset=".30"
+         stop-color="#91ecff"
+         id="stop18" />
+      <stop
+         offset=".60"
+         stop-color="#91a6ff"
+         id="stop19" />
+      <stop
+         offset="1"
+         stop-color="#f6a6ff"
+         id="stop20" />
+    </linearGradient>
+    <linearGradient
+       id="shellDepth"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         stop-color="#09274f"
+         id="stop21" />
+      <stop
+         offset=".42"
+         stop-color="#080e2b"
+         id="stop22" />
+      <stop
+         offset=".78"
+         stop-color="#31205a"
+         id="stop23" />
+      <stop
+         offset="1"
+         stop-color="#641b77"
+         id="stop24" />
+    </linearGradient>
+    <linearGradient
+       id="screen"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         stop-color="#153354"
+         id="stop25" />
+      <stop
+         offset=".36"
+         stop-color="#101e40"
+         id="stop26" />
+      <stop
+         offset=".67"
+         stop-color="#17183e"
+         id="stop27" />
+      <stop
+         offset="1"
+         stop-color="#31184c"
+         id="stop28" />
+    </linearGradient>
+    <linearGradient
+       id="leftTile"
+       x1="0"
+       y1="0"
+       x2=".9"
+       y2="1">
+      <stop
+         stop-color="#386795"
+         id="stop29" />
+      <stop
+         offset=".58"
+         stop-color="#203a66"
+         id="stop30" />
+      <stop
+         offset="1"
+         stop-color="#152748"
+         id="stop31" />
+    </linearGradient>
+    <linearGradient
+       id="rightTile"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         stop-color="#424881"
+         id="stop32" />
+      <stop
+         offset=".52"
+         stop-color="#3d286c"
+         id="stop33" />
+      <stop
+         offset="1"
+         stop-color="#231c47"
+         id="stop34" />
+    </linearGradient>
+    <linearGradient
+       id="focusTile"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         stop-color="#3b3d80"
+         id="stop35" />
+      <stop
+         offset="1"
+         stop-color="#2b1d55"
+         id="stop36" />
+    </linearGradient>
+    <linearGradient
+       id="boltFace"
+       gradientUnits="userSpaceOnUse"
+       x1="421"
+       y1="324"
+       x2="565"
+       y2="798">
+      <stop
+         stop-color="#e0ffff"
+         id="stop37" />
+      <stop
+         offset=".12"
+         stop-color="#63faff"
+         id="stop38" />
+      <stop
+         offset=".35"
+         stop-color="#00c9ff"
+         id="stop39" />
+      <stop
+         offset=".59"
+         stop-color="#0873ff"
+         id="stop40" />
+      <stop
+         offset=".79"
+         stop-color="#6245fd"
+         id="stop41" />
+      <stop
+         offset="1"
+         stop-color="#df5efe"
+         id="stop42" />
+    </linearGradient>
+    <linearGradient
+       id="boltEdge"
+       gradientUnits="userSpaceOnUse"
+       x1="377"
+       y1="300"
+       x2="650"
+       y2="770">
+      <stop
+         stop-color="#ffffff"
+         id="stop43" />
+      <stop
+         offset=".37"
+         stop-color="#a2fcff"
+         id="stop44" />
+      <stop
+         offset=".68"
+         stop-color="#90b0ff"
+         id="stop45" />
+      <stop
+         offset="1"
+         stop-color="#f5b1ff"
+         id="stop46" />
+    </linearGradient>
+    <linearGradient
+       id="boltSide"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         stop-color="#073e94"
+         id="stop47" />
+      <stop
+         offset=".48"
+         stop-color="#0b1f75"
+         id="stop48" />
+      <stop
+         offset="1"
+         stop-color="#6324b4"
+         id="stop49" />
+    </linearGradient>
+    <linearGradient
+       id="wordSilver"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         stop-color="#ffffff"
+         id="stop50" />
+      <stop
+         offset=".45"
+         stop-color="#e5f1ff"
+         id="stop51" />
+      <stop
+         offset="1"
+         stop-color="#9fb2d8"
+         id="stop52" />
+    </linearGradient>
+    <linearGradient
+       id="wordColor"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="0">
+      <stop
+         stop-color="#46efff"
+         id="stop53" />
+      <stop
+         offset=".31"
+         stop-color="#1d9cff"
+         id="stop54" />
+      <stop
+         offset=".64"
+         stop-color="#7863ff"
+         id="stop55" />
+      <stop
+         offset="1"
+         stop-color="#ee70f0"
+         id="stop56" />
+    </linearGradient>
+    <path
+       id="shell"
+       d="M108 422L485 104Q512 82 539 104L916 422Q935 438 935 463V785Q935 852 869 872H155Q89 852 89 785V463Q89 440 108 422Z" />
+    <path
+       id="inner"
+       d="M134 448L512 128L890 448Q901 458 901 477V783Q901 831 855 839H169Q123 830 123 783V477Q123 459 134 448Z" />
+    <path
+       id="bolt"
+       d="M527 293H690L548 485H681L337 829 426 611H294Z" />
+    <clipPath
+       id="boltClip">
+      <use
+         xlink:href="#bolt"
+         id="use56" />
+    </clipPath>
+    <clipPath
+       id="interior">
+      <use
+         xlink:href="#inner"
+         id="use57" />
+    </clipPath>
+  </defs>
+  <g
+     transform="translate(330 -7) scale(.75)"
+     id="g86">
+    <g
+       id="power-home-mark"
+       transform="translate(24 43) scale(.953125)">
+      <!-- A solid, faceted chassis and luminous aluminum frame. -->
+      <use
+         xlink:href="#shell"
+         transform="translate(0 17)"
+         fill="#030713"
+         opacity=".82"
+         id="use58" />
+      <use
+         xlink:href="#shell"
+         transform="translate(0 10)"
+         fill="url(#shellDepth)"
+         stroke="#09102b"
+         stroke-width="8"
+         id="use59" />
+      <use
+         xlink:href="#shell"
+         fill="url(#house)"
+         stroke="#0a2045"
+         stroke-width="4"
+         id="use60" />
+      <use
+         xlink:href="#shell"
+         fill="none"
+         stroke="url(#houseRim)"
+         stroke-opacity=".75"
+         stroke-width="2.2"
+         id="use61" />
+      <use
+         xlink:href="#inner"
+         fill="url(#screen)"
+         stroke="#081c3b"
+         stroke-width="4"
+         id="use62" />
+      <g
+         clip-path="url(#interior)"
+         id="g69">
+        <!-- Back-lit edges in the home-screen panel. -->
+        <path
+           d="M145 462L512 151L888 470"
+           stroke="#6aaeff"
+           stroke-opacity=".18"
+           stroke-width="3"
+           fill="none"
+           id="path62" />
+        <path
+           d="M123 505L512 180L901 505"
+           stroke="#2372ee"
+           stroke-opacity=".11"
+           stroke-width="9"
+           fill="none"
+           id="path63" />
+        <path
+           d="M138 810H890"
+           stroke="#6548b7"
+           stroke-width="4"
+           stroke-opacity=".3"
+           id="path64" />
+        <!-- Four app tiles, low-contrast so the lightning symbol remains the focal point. -->
+        <g
+           opacity=".96"
+           id="g67">
+          <rect
+             x="160"
+             y="515"
+             width="262"
+             height="137"
+             rx="27"
+             fill="url(#leftTile)"
+             stroke="#3c80b9"
+             stroke-width="3"
+             id="rect64" />
+          <rect
+             x="160"
+             y="669"
+             width="262"
+             height="131"
+             rx="27"
+             fill="url(#leftTile)"
+             stroke="#2c558c"
+             stroke-width="3"
+             id="rect65" />
+          <rect
+             x="603"
+             y="515"
+             width="262"
+             height="137"
+             rx="27"
+             fill="url(#focusTile)"
+             stroke="#a278ee"
+             stroke-width="4"
+             id="rect66" />
+          <rect
+             x="603"
+             y="669"
+             width="262"
+             height="131"
+             rx="27"
+             fill="url(#rightTile)"
+             stroke="#7849ac"
+             stroke-width="3"
+             id="rect67" />
+        </g>
+        <path
+           d="M176 551Q176 532 195 532H276M176 704Q176 686 195 686H269"
+           fill="none"
+           stroke="#a2ddff"
+           stroke-opacity=".35"
+           stroke-width="3.5"
+           stroke-linecap="round"
+           id="path67" />
+        <path
+           d="M748 533H830Q847 533 847 550M751 686H829Q847 686 847 704"
+           fill="none"
+           stroke="#d0b3ff"
+           stroke-opacity=".36"
+           stroke-width="3.5"
+           stroke-linecap="round"
+           id="path68" />
+        <!-- restrained focus indicator -->
+        <path
+           d="M836 596V622Q836 634 824 634H758"
+           fill="none"
+           stroke="#b27bff"
+           stroke-opacity=".72"
+           stroke-width="5"
+           stroke-linecap="round"
+           id="path69" />
+        <circle
+           cx="758"
+           cy="634"
+           r="4.5"
+           fill="#e1b6ff"
+           id="circle69" />
+      </g>
+      <path
+         d="M108 466Q111 443 129 429L498 114Q512 103 526 114L630 202"
+         fill="none"
+         stroke="#e7ffff"
+         stroke-opacity=".89"
+         stroke-width="4.5"
+         stroke-linejoin="round"
+         stroke-linecap="round"
+         id="path70" />
+      <path
+         d="M101 505V783Q101 833 146 850H299"
+         fill="none"
+         stroke="#65d9ff"
+         stroke-opacity=".65"
+         stroke-width="3.6"
+         stroke-linecap="round"
+         id="path71" />
+      <path
+         d="M925 605V785Q925 833 871 858H705"
+         fill="none"
+         stroke="#f6abff"
+         stroke-opacity=".80"
+         stroke-width="4.3"
+         stroke-linecap="round"
+         id="path72" />
+      <!-- Lightning is deliberately outsized and comes forward of the home grid. -->
+      <use
+         xlink:href="#bolt"
+         fill="#03091e"
+         stroke="#03091e"
+         stroke-width="20"
+         stroke-linejoin="round"
+         transform="translate(11 12)"
+         opacity=".84"
+         id="use72" />
+      <use
+         xlink:href="#bolt"
+         transform="translate(7 8)"
+         fill="url(#boltSide)"
+         stroke="#142660"
+         stroke-width="9"
+         stroke-linejoin="round"
+         id="use73" />
+      <use
+         xlink:href="#bolt"
+         fill="url(#boltFace)"
+         stroke="#0b2a64"
+         stroke-width="11"
+         stroke-linejoin="round"
+         id="use74" />
+      <use
+         xlink:href="#bolt"
+         fill="none"
+         stroke="url(#boltEdge)"
+         stroke-width="3.8"
+         stroke-linejoin="round"
+         id="use75" />
+      <g
+         clip-path="url(#boltClip)"
+         id="g85">
+        <!-- Dimensional bevel geometry, not raster effects. -->
+        <path
+           d="M527 293H690L664 315H539L328 593H455L337 829 426 611H294Z"
+           fill="#dcffff"
+           opacity=".28"
+           id="path75" />
+        <path
+           d="M690 293L548 485H681L337 829 368 755 632 504H512Z"
+           fill="#071478"
+           opacity=".38"
+           id="path76" />
+        <path
+           d="M546 315L345 588H453L343 810"
+           fill="none"
+           stroke="#e7ffff"
+           stroke-opacity=".78"
+           stroke-width="2.6"
+           stroke-linejoin="round"
+           stroke-linecap="round"
+           id="path77" />
+        <path
+           d="M569 324L510 403V455L421 553H379"
+           fill="none"
+           stroke="#064fbe"
+           stroke-width="8"
+           stroke-linejoin="round"
+           stroke-linecap="round"
+           id="path78" />
+        <path
+           d="M569 324L510 403V455L421 553H379"
+           fill="none"
+           stroke="#b4ffff"
+           stroke-width="3.8"
+           stroke-linejoin="round"
+           stroke-linecap="round"
+           id="path79" />
+        <path
+           d="M640 500H589L527 559V611L456 683"
+           fill="none"
+           stroke="#2426b7"
+           stroke-width="8"
+           stroke-linejoin="round"
+           stroke-linecap="round"
+           id="path80" />
+        <path
+           d="M640 500H589L527 559V611L456 683"
+           fill="none"
+           stroke="#bdc8ff"
+           stroke-width="3.6"
+           stroke-linejoin="round"
+           stroke-linecap="round"
+           id="path81" />
+        <g
+           fill="#d4ffff"
+           stroke="#138efa"
+           stroke-width="2.5"
+           id="g84">
+          <circle
+             cx="510"
+             cy="455"
+             r="7.6"
+             id="circle81" />
+          <circle
+             cx="421"
+             cy="553"
+             r="7.6"
+             id="circle82" />
+          <circle
+             cx="527"
+             cy="611"
+             r="7.2"
+             id="circle83" />
+          <circle
+             cx="589"
+             cy="500"
+             r="6.8"
+             id="circle84" />
+        </g>
+      </g>
+    </g>
+  </g>
+  <g
+     id="text86"
+     style="font-style:italic;font-weight:700;font-size:125px;font-family:'DejaVu Sans';letter-spacing:-5;text-anchor:middle;fill:url(#wordSilver)"
+     aria-label="POWERLAUNCHER">
+    <path
+       d="m 124.24683,772.87451 h 39.00146 q 14.34326,0 22.3999,6.5918 8.11768,6.53076 8.11768,18.18848 0,7.14111 -2.68555,13.61083 -2.68554,6.4087 -7.69043,11.23047 -5.43213,5.18799 -12.93945,7.56836 -7.50732,2.31934 -18.85986,2.31934 H 136.08765 L 129.98413,864 H 106.4856 Z m 20.26367,17.02881 -5.00488,25.45166 h 13.00048 q 8.30078,0 12.69532,-3.90625 4.39453,-3.90625 4.39453,-11.35254 0,-4.94385 -3.17383,-7.56836 -3.11279,-2.62451 -9.0332,-2.62451 z m 122.86865,20.32471 q 0,-10.74219 -4.88281,-16.35742 -4.82178,-5.61524 -14.03809,-5.61524 -12.20703,0 -20.50781,10.98633 -8.23975,10.92529 -8.23975,27.40478 0,10.49805 4.82178,16.29639 4.82178,5.79834 13.42774,5.79834 7.01904,0 12.45117,-2.92969 5.49316,-2.99072 9.33838,-8.78906 3.66211,-5.5542 5.61523,-12.51221 2.01416,-6.958 2.01416,-14.28222 z m -15.50293,-39.00147 q 18.18848,0 29.23584,10.13184 11.1084,10.0708 11.1084,26.36719 0,11.10839 -3.41797,20.99609 -3.35693,9.88769 -9.82666,17.76123 -7.93457,9.70459 -18.79883,14.52637 -10.80322,4.76074 -24.96338,4.76074 -18.12744,0 -29.1748,-10.0708 -11.04736,-10.0708 -11.04736,-26.42822 0,-11.16944 3.35693,-21.05713 3.35693,-9.8877 9.88769,-17.82227 7.8125,-9.64355 18.61573,-14.4043 10.86425,-4.76074 25.02441,-4.76074 z m 53.22754,1.64795 h 21.72852 l 2.80761,66.22315 28.62549,-66.22315 h 22.33887 l 2.99072,66.22315 27.64893,-66.22315 h 23.37646 L 395.37476,864 H 368.76343 L 365.71167,794.7251 336.23169,864 h -27.22168 z m 139.89746,0 h 63.35449 l -3.479,17.76123 h -39.85596 l -3.2959,16.96778 h 37.53662 l -3.54003,17.76123 h -37.47559 l -4.02832,20.87402 h 41.13769 L 491.99829,864 h -64.7583 z m 105.90088,40.40528 q 7.99561,0 12.08496,-3.72315 4.15039,-3.72314 4.15039,-10.92529 0,-4.5166 -2.86865,-6.5918 -2.80762,-2.13623 -8.91113,-2.13623 h -9.70459 l -4.63868,23.37647 z M 537.90161,829.51514 531.12671,864 h -23.49854 l 17.76123,-91.12549 h 34.72901 q 15.01465,0 22.76611,5.61524 7.75147,5.61523 7.75147,16.54052 0,11.04737 -6.10352,18.18848 -6.10351,7.14111 -16.54053,8.17871 4.76075,0.97656 7.93457,4.88281 3.17383,3.84522 5.5542,11.84082 L 589.23218,864 h -23.37647 l -6.83593,-22.64404 q -2.0752,-6.77491 -5.06592,-9.27735 -2.92969,-2.56347 -8.54492,-2.56347 z"
+       id="path86" />
+    <path
+       style="fill:url(#wordColor)"
+       d="m 616.64185,772.87451 h 23.49853 l -14.28223,73.36426 h 41.1377 L 663.63892,864 h -64.7583 z m 115.6665,74.52393 H 695.9314 L 686.89819,864 h -24.10888 l 51.51367,-91.12549 h 26.85547 L 757.27173,864 h -22.33887 z m -27.52686,-16.54053 h 24.4751 l -5.49316,-35.09521 z m 72.63672,-57.9834 h 23.49854 l -10.62012,54.56543 q -0.61035,2.92969 -0.91553,5.18799 -0.24414,2.2583 -0.24414,3.96728 0,5.98145 3.17383,8.97217 3.23486,2.92969 9.58252,2.92969 8.54492,0 13.12256,-4.76074 4.57764,-4.82178 6.7749,-16.23535 l 10.62012,-54.62647 h 23.49853 l -10.62011,54.62647 q -3.96729,20.1416 -15.07569,29.23584 -11.04736,9.0332 -31.67724,9.0332 -16.17432,0 -24.59717,-6.89697 -8.42285,-6.95801 -8.42285,-20.1416 0,-2.19727 0.30517,-4.88282 0.30518,-2.74658 0.97657,-6.34765 z m 96.50147,0 h 26.24511 l 20.87403,63.11035 12.26806,-63.11035 h 22.2168 L 937.76245,864 H 911.51733 L 890.64331,800.88965 878.43628,864 h -22.27783 z m 154.97312,86.85303 q -8.4228,2.99072 -16.1743,4.5166 -7.7515,1.52588 -14.70947,1.52588 -18.37158,0 -29.35791,-10.0708 -10.98633,-10.0708 -10.98633,-26.67236 0,-10.9253 3.47901,-20.56885 3.479,-9.70459 10.25391,-17.7002 7.9956,-9.39941 19.22607,-14.46533 11.29152,-5.06592 24.29202,-5.06592 7.08,0 14.2212,1.70899 7.1411,1.64795 14.5263,5.06591 l -3.7841,18.85987 q -5.8594,-4.45557 -11.7798,-6.53076 -5.9204,-2.0752 -12.6953,-2.0752 -14.0992,0 -23.62065,10.86426 -9.52149,10.86426 -9.52149,27.16064 0,10.49805 5.85938,16.4795 5.85937,5.98144 16.17436,5.98144 6.1645,0 13.0615,-2.19726 6.958,-2.25831 15.5639,-7.01905 z m 31.377,-86.85303 h 23.4985 l -6.7749,34.72901 h 34.668 l 6.7138,-34.72901 h 23.4986 L 1124.1125,864 h -23.4985 l 7.5073,-38.63525 h -34.6069 L 1066.0071,864 h -23.4986 z m 99.6142,0 h 63.3545 l -3.479,17.76123 h -39.8559 l -3.2959,16.96778 h 37.5366 l -3.5401,17.76123 h -37.4755 l -4.0284,20.87402 h 41.1377 L 1206.8811,864 h -64.7583 z m 105.9009,40.40528 q 7.9956,0 12.085,-3.72315 4.1504,-3.72314 4.1504,-10.92529 0,-4.5166 -2.8687,-6.5918 -2.8076,-2.13623 -8.9111,-2.13623 h -9.7046 l -4.6387,23.37647 z M 1252.7844,829.51514 1246.0095,864 h -23.4985 l 17.7612,-91.12549 h 34.729 q 15.0147,0 22.7661,5.61524 7.7515,5.61523 7.7515,16.54052 0,11.04737 -6.1035,18.18848 -6.1035,7.14111 -16.5405,8.17871 4.7607,0.97656 7.9345,4.88281 3.1739,3.84522 5.5542,11.84082 L 1304.115,864 h -23.3765 l -6.8359,-22.64404 q -2.0752,-6.77491 -5.0659,-9.27735 -2.9297,-2.56347 -8.545,-2.56347 z"
+       id="path87" />
+  </g>
+</svg>

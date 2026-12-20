@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8192" height="8192" viewBox="0 0 1024 1024" shape-rendering="geometricPrecision"><title>PowerLauncher — Power Home refined icon</title><desc>Original PowerLauncher brand artwork. Vector geometry and gradient fills only. No raster images or external assets.</desc><defs>
+ <linearGradient id="base" x1=".1" y1="0" x2=".9" y2="1"><stop stop-color="#152443"/><stop offset=".32" stop-color="#0d1732"/><stop offset=".72" stop-color="#0a1026"/><stop offset="1" stop-color="#060817"/></linearGradient>
+ <linearGradient id="baseEdge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#345171"/><stop offset=".42" stop-color="#182744"/><stop offset="1" stop-color="#281c41"/></linearGradient>
+ <radialGradient id="aura" cx=".54" cy=".48" r=".72"><stop stop-color="#2863c4" stop-opacity=".24"/><stop offset=".54" stop-color="#342774" stop-opacity=".10"/><stop offset="1" stop-color="#0d1129" stop-opacity="0"/></radialGradient>
+ <linearGradient id="house" gradientUnits="userSpaceOnUse" x1="125" y1="240" x2="899" y2="820"><stop stop-color="#77ffff"/><stop offset=".19" stop-color="#00d4ff"/><stop offset=".42" stop-color="#0786fa"/><stop offset=".68" stop-color="#554bff"/><stop offset=".85" stop-color="#aa44ed"/><stop offset="1" stop-color="#f470ef"/></linearGradient>
+ <linearGradient id="houseRim" gradientUnits="userSpaceOnUse" x1="140" y1="200" x2="883" y2="845"><stop stop-color="#e7ffff"/><stop offset=".30" stop-color="#91ecff"/><stop offset=".60" stop-color="#91a6ff"/><stop offset="1" stop-color="#f6a6ff"/></linearGradient>
+ <linearGradient id="shellDepth" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#09274f"/><stop offset=".42" stop-color="#080e2b"/><stop offset=".78" stop-color="#31205a"/><stop offset="1" stop-color="#641b77"/></linearGradient>
+ <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#153354"/><stop offset=".36" stop-color="#101e40"/><stop offset=".67" stop-color="#17183e"/><stop offset="1" stop-color="#31184c"/></linearGradient>
+ <linearGradient id="leftTile" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#386795"/><stop offset=".58" stop-color="#203a66"/><stop offset="1" stop-color="#152748"/></linearGradient>
+ <linearGradient id="rightTile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#424881"/><stop offset=".52" stop-color="#3d286c"/><stop offset="1" stop-color="#231c47"/></linearGradient>
+ <linearGradient id="focusTile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3b3d80"/><stop offset="1" stop-color="#2b1d55"/></linearGradient>
+ <linearGradient id="boltFace" gradientUnits="userSpaceOnUse" x1="421" y1="324" x2="565" y2="798"><stop stop-color="#e0ffff"/><stop offset=".12" stop-color="#63faff"/><stop offset=".35" stop-color="#00c9ff"/><stop offset=".59" stop-color="#0873ff"/><stop offset=".79" stop-color="#6245fd"/><stop offset="1" stop-color="#df5efe"/></linearGradient>
+ <linearGradient id="boltEdge" gradientUnits="userSpaceOnUse" x1="377" y1="300" x2="650" y2="770"><stop stop-color="#ffffff"/><stop offset=".37" stop-color="#a2fcff"/><stop offset=".68" stop-color="#90b0ff"/><stop offset="1" stop-color="#f5b1ff"/></linearGradient>
+ <linearGradient id="boltSide" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#073e94"/><stop offset=".48" stop-color="#0b1f75"/><stop offset="1" stop-color="#6324b4"/></linearGradient>
+ <linearGradient id="wordSilver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#e5f1ff"/><stop offset="1" stop-color="#9fb2d8"/></linearGradient>
+ <linearGradient id="wordColor" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#46efff"/><stop offset=".31" stop-color="#1d9cff"/><stop offset=".64" stop-color="#7863ff"/><stop offset="1" stop-color="#ee70f0"/></linearGradient>
+ <path id="shell" d="M108 422L485 104Q512 82 539 104L916 422Q935 438 935 463V785Q935 852 869 872H155Q89 852 89 785V463Q89 440 108 422Z"/>
+ <path id="inner" d="M134 448L512 128L890 448Q901 458 901 477V783Q901 831 855 839H169Q123 830 123 783V477Q123 459 134 448Z"/>
+ <path id="bolt" d="M527 293H690L548 485H681L337 829 426 611H294Z"/>
+ <clipPath id="boltClip"><use xlink:href="#bolt"/></clipPath>
+ <clipPath id="interior"><use xlink:href="#inner"/></clipPath>
+</defs><g id="app-icon-background">
+ <rect x="34" y="34" width="956" height="956" rx="214" fill="#030612"/>
+ <rect x="34" y="25" width="956" height="946" rx="214" fill="url(#base)" stroke="url(#baseEdge)" stroke-width="4"/>
+ <ellipse cx="512" cy="475" rx="472" ry="438" fill="url(#aura)"/>
+ <path d="M65 256Q65 60 246 56H535" stroke="#b5e8ff" stroke-opacity=".1" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+</g><g id="power-home-mark" transform="translate(24 43) scale(.953125)">
+ <!-- A solid, faceted chassis and luminous aluminum frame. -->
+ <use xlink:href="#shell" transform="translate(0 17)" fill="#030713" opacity=".82"/>
+ <use xlink:href="#shell" transform="translate(0 10)" fill="url(#shellDepth)" stroke="#09102b" stroke-width="8"/>
+ <use xlink:href="#shell" fill="url(#house)" stroke="#0a2045" stroke-width="4"/>
+ <use xlink:href="#shell" fill="none" stroke="url(#houseRim)" stroke-opacity=".75" stroke-width="2.2"/>
+ <use xlink:href="#inner" fill="url(#screen)" stroke="#081c3b" stroke-width="4"/>
+ <g clip-path="url(#interior)">
+   <!-- Back-lit edges in the home-screen panel. -->
+   <path d="M145 462L512 151L888 470" stroke="#6aaeff" stroke-opacity=".18" stroke-width="3" fill="none"/>
+   <path d="M123 505L512 180L901 505" stroke="#2372ee" stroke-opacity=".11" stroke-width="9" fill="none"/>
+   <path d="M138 810H890" stroke="#6548b7" stroke-width="4" stroke-opacity=".3"/>
+   <!-- Four app tiles, low-contrast so the lightning symbol remains the focal point. -->
+   <g opacity=".96">
+    <rect x="160" y="515" width="262" height="137" rx="27" fill="url(#leftTile)" stroke="#3c80b9" stroke-width="3"/>
+    <rect x="160" y="669" width="262" height="131" rx="27" fill="url(#leftTile)" stroke="#2c558c" stroke-width="3"/>
+    <rect x="603" y="515" width="262" height="137" rx="27" fill="url(#focusTile)" stroke="#a278ee" stroke-width="4"/>
+    <rect x="603" y="669" width="262" height="131" rx="27" fill="url(#rightTile)" stroke="#7849ac" stroke-width="3"/>
+   </g>
+   <path d="M176 551Q176 532 195 532H276M176 704Q176 686 195 686H269" fill="none" stroke="#a2ddff" stroke-opacity=".35" stroke-width="3.5" stroke-linecap="round"/>
+   <path d="M748 533H830Q847 533 847 550M751 686H829Q847 686 847 704" fill="none" stroke="#d0b3ff" stroke-opacity=".36" stroke-width="3.5" stroke-linecap="round"/>
+   <!-- restrained focus indicator -->
+   <path d="M836 596V622Q836 634 824 634H758" fill="none" stroke="#b27bff" stroke-opacity=".72" stroke-width="5" stroke-linecap="round"/>
+   <circle cx="758" cy="634" r="4.5" fill="#e1b6ff"/>
+ </g>
+ <path d="M108 466Q111 443 129 429L498 114Q512 103 526 114L630 202" fill="none" stroke="#e7ffff" stroke-opacity=".89" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+ <path d="M101 505V783Q101 833 146 850H299" fill="none" stroke="#65d9ff" stroke-opacity=".65" stroke-width="3.6" stroke-linecap="round"/>
+ <path d="M925 605V785Q925 833 871 858H705" fill="none" stroke="#f6abff" stroke-opacity=".80" stroke-width="4.3" stroke-linecap="round"/>
+ <!-- Lightning is deliberately outsized and comes forward of the home grid. -->
+ <use xlink:href="#bolt" fill="#03091e" stroke="#03091e" stroke-width="20" stroke-linejoin="round" transform="translate(11 12)" opacity=".84"/>
+ <use xlink:href="#bolt" transform="translate(7 8)" fill="url(#boltSide)" stroke="#142660" stroke-width="9" stroke-linejoin="round"/>
+ <use xlink:href="#bolt" fill="url(#boltFace)" stroke="#0b2a64" stroke-width="11" stroke-linejoin="round"/>
+ <use xlink:href="#bolt" fill="none" stroke="url(#boltEdge)" stroke-width="3.8" stroke-linejoin="round"/>
+ <g clip-path="url(#boltClip)">
+  <!-- Dimensional bevel geometry, not raster effects. -->
+  <path d="M527 293H690L664 315H539L328 593H455L337 829 426 611H294Z" fill="#dcffff" opacity=".28"/>
+  <path d="M690 293L548 485H681L337 829 368 755 632 504H512Z" fill="#071478" opacity=".38"/>
+  <path d="M546 315L345 588H453L343 810" fill="none" stroke="#e7ffff" stroke-opacity=".78" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M569 324L510 403V455L421 553H379" fill="none" stroke="#064fbe" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M569 324L510 403V455L421 553H379" fill="none" stroke="#b4ffff" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M640 500H589L527 559V611L456 683" fill="none" stroke="#2426b7" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M640 500H589L527 559V611L456 683" fill="none" stroke="#bdc8ff" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <g fill="#d4ffff" stroke="#138efa" stroke-width="2.5"><circle cx="510" cy="455" r="7.6"/><circle cx="421" cy="553" r="7.6"/><circle cx="527" cy="611" r="7.2"/><circle cx="589" cy="500" r="6.8"/></g>
+ </g>
+</g></svg>

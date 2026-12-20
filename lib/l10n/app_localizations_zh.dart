@@ -9,7 +9,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get aboutFlauncher => '关于 Arc Launcher';
+  String get aboutFlauncher => '关于 PowerLauncher';
 
   @override
   String get addCategory => '添加分类';
@@ -311,7 +311,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateInstallPermissionTitle => '需要安装权限';
 
   @override
-  String get updateInstallPermissionBody => '允许 Arc Launcher 安装未知应用，然后重试更新。';
+  String get updateInstallPermissionBody => '允许 PowerLauncher 安装未知应用，然后重试更新。';
 
   @override
   String get updateOpenPermissionSettingsButton => '打开权限设置';
@@ -321,7 +321,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String textAboutDialog(String repoUrl) {
-    return 'Arc Launcher 是一款基于 LTvLauncher 的 Android TV 开源启动器。\n\n源代码位于 $repoUrl。';
+    return 'PowerLauncher 是一款基于 LTvLauncher 的 Android TV 开源启动器。\n\n源代码位于 $repoUrl。';
   }
 
   @override

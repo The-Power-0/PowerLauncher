@@ -33,16 +33,16 @@ class LTvLauncherAboutDialog extends StatelessWidget {
     AppLocalizations localizations = AppLocalizations.of(context)!;
 
     return AboutDialog(
-      applicationName: "Arc Launcher",
+      applicationName: "PowerLauncher",
       applicationVersion: "v${packageInfo.version} (${packageInfo.buildNumber})",
       applicationIcon: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Image.asset("assets/icon.png", height: 72),
       ),
-      applicationLegalese: "Copyright © 2026 Arc Launcher",
+      applicationLegalese: "PowerLauncher contributors • Based on Arc Launcher, LTvLauncher and FLauncher • GPL-3.0",
       children: [
         SizedBox(height: 24),
-        Text(localizations.textAboutDialog("https://github.com/meddouribadis/arclauncher"))
+        Text(localizations.textAboutDialog("https://github.com/The-Power-0/PowerLauncher"))
       ],
     );
   }

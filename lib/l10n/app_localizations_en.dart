@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get aboutFlauncher => 'About Arc Launcher';
+  String get aboutFlauncher => 'About PowerLauncher';
 
   @override
   String get addCategory => 'Add category';
@@ -317,7 +317,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateInstallPermissionBody =>
-      'Allow Arc Launcher to install unknown apps, then retry the update.';
+      'Allow PowerLauncher to install unknown apps, then retry the update.';
 
   @override
   String get updateOpenPermissionSettingsButton => 'Open permission settings';
@@ -327,7 +327,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String textAboutDialog(String repoUrl) {
-    return 'Arc Launcher is an open-source launcher for Android TV, based on LTvLauncher.\n\nSource code available at $repoUrl.';
+    return 'PowerLauncher is an open-source launcher for Android TV, based on LTvLauncher.\n\nSource code available at $repoUrl.';
   }
 
   @override

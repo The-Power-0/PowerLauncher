@@ -322,7 +322,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get updateInstallPermissionBody =>
-      'Permite que Arc Launcher instale apps desconocidas y vuelve a intentar la actualización.';
+      'Permite que PowerLauncher instale apps desconocidas y vuelve a intentar la actualización.';
 
   @override
   String get updateOpenPermissionSettingsButton => 'Abrir ajustes de permisos';
@@ -333,7 +333,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String textAboutDialog(String repoUrl) {
-    return 'Arc Launcher es un lanzador de código abierto para Android TV, basado en LTvLauncher.\n\nCódigo fuente disponible en $repoUrl.';
+    return 'PowerLauncher es un lanzador de código abierto para Android TV, basado en LTvLauncher.\n\nCódigo fuente disponible en $repoUrl.';
   }
 
   @override

@@ -9,7 +9,7 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
-  String get aboutFlauncher => 'Giới thiệu Arc Launcher';
+  String get aboutFlauncher => 'Giới thiệu PowerLauncher';
 
   @override
   String get addCategory => 'Thêm danh mục';
@@ -318,7 +318,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get updateInstallPermissionBody =>
-      'Cho phép Arc Launcher cài ứng dụng không rõ nguồn gốc, rồi thử cập nhật lại.';
+      'Cho phép PowerLauncher cài ứng dụng không rõ nguồn gốc, rồi thử cập nhật lại.';
 
   @override
   String get updateOpenPermissionSettingsButton => 'Mở cài đặt quyền';
@@ -329,7 +329,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String textAboutDialog(String repoUrl) {
-    return 'Arc Launcher là ứng dụng màn hình chính mã nguồn mở dành cho Android TV, dựa trên LTvLauncher.\n\nMã nguồn tại $repoUrl.';
+    return 'PowerLauncher là ứng dụng màn hình chính mã nguồn mở dành cho Android TV, dựa trên LTvLauncher.\n\nMã nguồn tại $repoUrl.';
   }
 
   @override
