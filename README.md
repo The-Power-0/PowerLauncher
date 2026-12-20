@@ -15,13 +15,13 @@ PowerLauncher is an independent Android TV and Fire TV launcher, part of the Pow
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
 - Corrected wallpaper provider discovery by explicitly retrieving service metadata (including older Fire OS/Android versions).
 
-## Development status
+## Installation — 0.8.0 Beta
 
-This is the initial development fork, not a production release. No signed APK is published yet. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.8.0-beta). The universal APK works for both supported ARM architectures; use the smaller ARM32 or ARM64 APK only if you have confirmed your device ABI. Install with `adb install -r powerlauncher-0.8.0-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
 
 ## PowerBackdrop and instant refresh
 
-Select the PowerBackdrop wallpaper provider within the launcher settings. A companion plugin build that permits the new `com.power.powerlauncher` package is required; older standalone plugin APKs only permit Arc Launcher.
+Select the PowerBackdrop wallpaper provider within the launcher settings. Use [PowerBackdrop Plugin 0.1.1 Beta](https://github.com/The-Power-0/PowerBackdrop-Plugin/releases/tag/v0.1.1-beta), which permits the new `com.power.powerlauncher` package. Older plugin APKs only permit Arc Launcher. [PowerBackdrop 0.1.1 Beta](https://github.com/The-Power-0/PowerBackdrop/releases/tag/v0.1.1b1) adds the Home Assistant action.
 
 ```sh
 adb shell am broadcast -a com.power.powerlauncher.REFRESH_WALLPAPER \
@@ -40,12 +40,12 @@ flutter test
 flutter build apk --debug --flavor github --dart-define=ENABLE_SELF_UPDATER=true
 ```
 
-The GitHub workflow validates the code and uploads a debug build artifact. Production signing and independent versioned releases will be configured before public APK distribution. The upstream Play Store publishing automation is not used for this fork.
+The GitHub workflow validates the code and uploads a debug build artifact. A separate GitHub Actions release workflow tests, signs, verifies and publishes versioned beta APKs and SHA256 checksums. The in-app updater tracks stable releases; download beta updates from GitHub Releases. The upstream Play Store publishing automation is not used for this fork.
 
 ## Power ecosystem
 
 - [PowerBackdrop](https://github.com/The-Power-0/PowerBackdrop) — Home Assistant wallpaper orchestration.
-- [PowerBackdrop Plugin](https://github.com/The-Power-0/PowerBackdrop-Plugin) — compatible Android wallpaper provider (PowerLauncher support is being integrated).
+- [PowerBackdrop Plugin](https://github.com/The-Power-0/PowerBackdrop-Plugin) — compatible Android wallpaper provider (PowerLauncher support requires 0.1.1 beta).
 - [PowerPlay](https://github.com/The-Power-0) and [PowerLink](https://github.com/The-Power-0/PowerLink).
 
 ## License and attribution

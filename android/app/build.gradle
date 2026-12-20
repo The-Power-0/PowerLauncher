@@ -91,6 +91,7 @@ android {
                             'upload-keystore.jks is present but SIGNING_KEYSTORE_PASSWORD, SIGNING_KEY_ALIAS, and SIGNING_KEY_PASSWORD must be set')
                 }
                 storeFile file('upload-keystore.jks')
+                storeType 'PKCS12'
                 storePassword storePass
                 keyAlias alias
                 keyPassword keyPass

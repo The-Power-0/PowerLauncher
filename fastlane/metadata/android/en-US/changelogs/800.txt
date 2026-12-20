@@ -1,0 +1,1 @@
+PowerLauncher 0.8.0 Beta: Power Home branding, independent package, wallpaper discovery fix and protected on-demand refresh.

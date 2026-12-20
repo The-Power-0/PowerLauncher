@@ -176,7 +176,7 @@ class UpdateService {
     try {
       final request = await httpClient.getUrl(uri);
       request.headers.set(HttpHeaders.acceptHeader, "application/octet-stream");
-      request.headers.set(HttpHeaders.userAgentHeader, "ArcLauncher-Updater");
+      request.headers.set(HttpHeaders.userAgentHeader, "PowerLauncher-Updater");
       final response = await request.close();
 
       if (response.statusCode != HttpStatus.ok) {
@@ -193,7 +193,7 @@ class UpdateService {
       }
 
       final fileName =
-          update.apkName ?? "arclauncher-${update.latestVersion}.apk";
+          update.apkName ?? "powerlauncher-${update.latestVersion}.apk";
       final file = File("${updatesDirectory.path}/$fileName");
       await response.pipe(file.openWrite());
       return DownloadedApk(path: file.path, version: update.latestVersion);
@@ -220,7 +220,7 @@ class UpdateService {
       final request = await httpClient.getUrl(uri);
       request.headers
           .set(HttpHeaders.acceptHeader, "application/vnd.github+json");
-      request.headers.set(HttpHeaders.userAgentHeader, "ArcLauncher-Updater");
+      request.headers.set(HttpHeaders.userAgentHeader, "PowerLauncher-Updater");
 
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {

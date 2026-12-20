@@ -1,7 +1,7 @@
 name: arclauncher
 description: PowerLauncher — Flutter-based Android TV and Fire TV launcher.
 
-version: 0.1.0+1
+version: 0.8.0-beta+800
 
 environment:
   sdk: ">=3.11.0"
