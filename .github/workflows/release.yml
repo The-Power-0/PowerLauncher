@@ -48,7 +48,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write(f"SIGNING_KEYSTORE_PASSWORD={password}\nSIGNING_KEY_PASSWORD={password}\nSIGNING_KEY_ALIAS=powerlauncher\n")
           PY
-      - name: Build release APKs
+      - name: Compile signed native Home APKs
         run: |
           flutter build apk --release --flavor github --dart-define=ENABLE_SELF_UPDATER=true --build-number=900 --build-name=0.9.0-beta
           mkdir -p dist

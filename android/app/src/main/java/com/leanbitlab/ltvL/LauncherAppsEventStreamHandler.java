@@ -14,11 +14,11 @@ import io.flutter.plugin.common.EventChannel;
 public class LauncherAppsEventStreamHandler implements EventChannel.StreamHandler
 {
     private final LauncherApps _launcherApps;
-    private final MainActivity _activity;
+    private final ClassicActivity _activity;
 
     private LauncherApps.Callback _launcherAppsCallback;
 
-    public LauncherAppsEventStreamHandler(MainActivity activity)
+    public LauncherAppsEventStreamHandler(ClassicActivity activity)
     {
         _activity = activity;
         _launcherApps = (LauncherApps) _activity.getSystemService(Context.LAUNCHER_APPS_SERVICE);
