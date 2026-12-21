@@ -63,12 +63,12 @@ import android.app.usage.NetworkStatsManager;
 import android.app.AppOpsManager;
 import android.os.RemoteException;
 
-import io.flutter.embedding.android.FlutterActivity;
-import io.flutter.embedding.engine.FlutterEngine;
-import io.flutter.embedding.engine.renderer.FlutterRenderer;
-import io.flutter.plugin.common.BinaryMessenger;
-import io.flutter.plugin.common.EventChannel;
-import io.flutter.plugin.common.MethodChannel;
+
+
+
+
+
+
 
 import tv.projectivy.plugin.wallpaperprovider.api.Event;
 import tv.projectivy.plugin.wallpaperprovider.api.IWallpaperProviderService;
@@ -100,607 +100,26 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-public class MainActivity extends FlutterActivity {
-    // With Skia, the default ImageReader video path can stall the decoder on some Fire TV
-    // devices (4K wallpaper freezes during D-pad navigation). Must be set before any
-    // texture is created. Remove if Impeller Vulkan is re-enabled.
-    static {
-        FlutterRenderer.debugForceSurfaceProducerGlTextures = true;
-    }
 
-    private final String METHOD_CHANNEL = "me.efesser.flauncher/method";
-    private final String APPS_EVENT_CHANNEL = "me.efesser.flauncher/event_apps";
-    private final String NETWORK_EVENT_CHANNEL = "me.efesser.flauncher/event_network";
+import android.app.*;
+import android.widget.*;
+import android.view.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.content.SharedPreferences;
+import android.database.sqlite.SQLiteDatabase;
+import java.util.*;
+import android.util.LruCache;
+import android.util.Log;
+import android.media.MediaPlayer;
+import android.media.AudioManager;
+
+public final class MainActivity extends Activity {
     private static final String PERMISSION_READ_TV_LISTINGS = "android.permission.READ_TV_LISTINGS";
     private static final int REQUEST_CODE_READ_TV_LISTINGS = 1001;
     private static final String COLUMN_ASPECT_RATIO = "aspect_ratio";
-    // Projectivy wallpaper provider plugin contract (see issue #67).
     private static final String WALLPAPER_PROVIDER_ACTION = "tv.projectivy.plugin.WALLPAPER_PROVIDER";
-    private static final int WATCH_NEXT_MIN_IMAGE_WIDTH = 1920;
-    private static final int WATCH_NEXT_CACHE_MIN_WIDTH = 320;
-    private static final long WATCH_NEXT_CACHE_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
-
-    private final ExecutorService imageExecutor = Executors.newFixedThreadPool(2);
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-
-    private MethodChannel methodChannel;
-
-    // Pending result of the ACTION_GET_CONTENT file-explorer pick; the Dart side
-    // awaits it while the system picker is on screen.
-    private static final int REQUEST_CODE_FILE_EXPLORER = 4002;
-    private MethodChannel.Result pendingFileExplorerResult;
-
-    // singleTask: a repeated HOME press with the launcher on screen arrives here, not in onResume.
-    @Override
-    protected void onNewIntent(@NonNull Intent intent) {
-        super.onNewIntent(intent);
-        if (Intent.ACTION_MAIN.equals(intent.getAction())
-                && intent.hasCategory(Intent.CATEGORY_HOME)
-                && methodChannel != null) {
-            methodChannel.invokeMethod("homePressed", null);
-        }
-    }
-
-    // System clock changes (NTP sync after boot, manual set, timezone change)
-    // must repaint the clock within a frame, not on the next minute tick.
-    private BroadcastReceiver clockChangeReceiver;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        clockChangeReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                if (methodChannel != null) {
-                    methodChannel.invokeMethod("clockChanged", null);
-                }
-            }
-        };
-        IntentFilter clockFilter = new IntentFilter();
-        clockFilter.addAction(Intent.ACTION_TIME_CHANGED);
-        clockFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        registerReceiver(clockChangeReceiver, clockFilter);
-    }
-
-    @Override
-    protected void onDestroy() {
-        WallpaperRefreshReceiver.setListener(null);
-        imageExecutor.shutdown();
-        unregisterReceiver(clockChangeReceiver);
-        super.onDestroy();
-    }
-
-    @Override
-    public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
-        super.configureFlutterEngine(flutterEngine);
-
-        BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
-
-        methodChannel = new MethodChannel(messenger, METHOD_CHANNEL);
-        WallpaperRefreshReceiver.setListener(() -> {
-            if (methodChannel != null) {
-                methodChannel.invokeMethod("wallpaperRefreshRequested", null);
-            }
-        });
-        methodChannel.setMethodCallHandler((call, result) -> {
-            switch (call.method) {
-                // The two intent queries plus N label loads must not block the
-                // platform thread; Dart already awaits the reply asynchronously.
-                case "getApplications" -> {
-                    Thread fetch = new Thread(() -> {
-                        List<Map<String, Serializable>> applications;
-                        try {
-                            applications = getApplications();
-                        } catch (Throwable t) {
-                            android.util.Log.e("MainActivity", "Error loading applications", t);
-                            applications = new ArrayList<>();
-                        }
-                        List<Map<String, Serializable>> reply = applications;
-                        mainHandler.post(() -> result.success(reply));
-                    }, "getApplications");
-                    fetch.start();
-                }
-                case "getApplicationBanner" ->
-                        loadImageInBackground(result, () -> getApplicationBanner(call.arguments()));
-                case "getApplicationIcon" ->
-                        loadImageInBackground(result, () -> getApplicationIcon(call.arguments()));
-                case "applicationExists" -> result.success(applicationExists(call.arguments()));
-                case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
-                case "launchApp" -> result.success(launchApp(call.arguments()));
-                case "openSettings" -> result.success(openSettings());
-                case "installApk" -> result.success(installApk(call.arguments()));
-                case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
-                case "requestInstallUnknownAppsPermission" -> {
-                    requestInstallUnknownAppsPermission();
-                    result.success(null);
-                }
-                case "openScreensaverSettings" -> result.success(openScreensaverSettings());
-                case "openAppInfo" -> result.success(openAppInfo(call.arguments()));
-                case "uninstallApp" -> result.success(uninstallApp(call.arguments()));
-                case "isDefaultLauncher" -> result.success(isDefaultLauncher());
-                case "checkForGetContentAvailability" -> result.success(checkForGetContentAvailability());
-                case "pickFileViaFileExplorer" -> {
-                    pendingFileExplorerResult = result;
-                    if (!pickFileViaFileExplorer((String) call.arguments)) {
-                        pendingFileExplorerResult = null;
-                        result.success(null);
-                    }
-                }
-                case "getWallpaperProviders" -> result.success(getWallpaperProviders());
-                case "consumeWallpaperRefreshRequest" ->
-                        result.success(WallpaperRefreshReceiver.consumePending(this));
-                case "getPluginWallpaper" -> {
-                    String uuid = (String) call.arguments();
-                    imageExecutor.execute(() -> {
-                        Map<String, Object> wallpaper = getPluginWallpaper(uuid);
-                        mainHandler.post(() -> result.success(wallpaper));
-                    });
-                }
-                case "openWallpaperProviderSettings" ->
-                        result.success(openWallpaperProviderSettings((String) call.arguments()));
-                case "startAmbientMode" -> result.success(startAmbientMode());
-                case "getActiveNetworkInformation" -> result.success(getActiveNetworkInformation());
-                case "getDailyWifiUsage" -> {
-                    long usage = getDailyWifiUsage();
-                    if (usage == -1) {
-                        result.error("PERMISSION_DENIED", "Usage stats permission not granted", null);
-                    } else {
-                        result.success(usage);
-                    }
-                }
-                case "getWeeklyWifiUsage" -> {
-                    long usage = getWeeklyWifiUsage();
-                    if (usage == -1) {
-                        result.error("PERMISSION_DENIED", "Usage stats permission not granted", null);
-                    } else {
-                        result.success(usage);
-                    }
-                }
-                case "getMonthlyWifiUsage" -> {
-                    long usage = getMonthlyWifiUsage();
-                    if (usage == -1) {
-                        result.error("PERMISSION_DENIED", "Usage stats permission not granted", null);
-                    } else {
-                        result.success(usage);
-                    }
-                }
-                case "checkUsageStatsPermission" -> result.success(checkUsageStatsPermission());
-                case "requestUsageStatsPermission" -> {
-                    requestUsageStatsPermission();
-                    result.success(null);
-                }
-                case "checkWriteSettingsPermission" -> result.success(checkWriteSettingsPermission());
-                case "requestWriteSettingsPermission" -> {
-                    requestWriteSettingsPermission();
-                    result.success(null);
-                }
-                case "setSystemBrightness" -> {
-                    int brightness = call.argument("brightness");
-                    result.success(setSystemBrightness(brightness));
-                }
-                case "openWifiSettings" -> result.success(openWifiSettings());
-                case "getMediaStoreImages" -> {
-                    Thread fetch = new Thread(() -> {
-                        List<Map<String, Object>> images;
-                        try {
-                            images = getMediaStoreImages();
-                        } catch (Throwable t) {
-                            android.util.Log.e("MainActivity", "Error loading media store images", t);
-                            images = new ArrayList<>();
-                        }
-                        List<Map<String, Object>> reply = images;
-                        mainHandler.post(() -> result.success(reply));
-                    }, "getMediaStoreImages");
-                    fetch.start();
-                }
-                case "getMediaStoreVideos" -> {
-                    Thread fetch = new Thread(() -> {
-                        List<Map<String, Object>> videos;
-                        try {
-                            videos = getMediaStoreVideos();
-                        } catch (Throwable t) {
-                            android.util.Log.e("MainActivity", "Error loading media store videos", t);
-                            videos = new ArrayList<>();
-                        }
-                        List<Map<String, Object>> reply = videos;
-                        mainHandler.post(() -> result.success(reply));
-                    }, "getMediaStoreVideos");
-                    fetch.start();
-                }
-                case "getMediaStoreVideoThumbnail" -> {
-                    Number id = call.argument("id");
-                    String path = call.argument("path");
-                    result.success(getMediaStoreVideoThumbnail(
-                        id != null ? id.longValue() : -1, path));
-                }
-                case "checkMediaPermissions" -> result.success(checkMediaPermissions());
-                case "areMediaPermissionsAvailable" -> result.success(areMediaPermissionsAvailable());
-                case "requestMediaPermissions" -> {
-                    requestMediaPermissions();
-                    result.success(null);
-                }
-                case "checkWatchNextPermission" -> result.success(checkWatchNextPermission());
-                case "requestWatchNextPermission" -> {
-                    requestWatchNextPermission();
-                    result.success(null);
-                }
-                case "getWatchNextItems" -> {
-                    int limit = call.arguments() != null ? (int) call.arguments() : 10;
-                    // TV Provider queries must not block the platform thread.
-                    Thread fetch = new Thread(() -> {
-                        List<Map<String, Object>> items;
-                        try {
-                            items = getWatchNextItems(limit);
-                        } catch (Throwable t) {
-                            android.util.Log.e("MainActivity", "Error loading Watch Next items", t);
-                            items = new ArrayList<>();
-                        }
-                        List<Map<String, Object>> reply = items;
-                        mainHandler.post(() -> result.success(reply));
-                    }, "getWatchNextItems");
-                    fetch.start();
-                }
-                case "launchWatchNextItem" -> {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> args = (Map<String, Object>) call.arguments();
-                    if (args != null) {
-                        String packageName = (String) args.get("packageName");
-                        String contentId = (String) args.get("contentId");
-                        String action = (String) args.get("action");
-                        result.success(launchWatchNextItem(packageName, contentId, action));
-                    } else {
-                        result.success(false);
-                    }
-                }
-                case "loadContentUriImage" -> {
-                    String contentUri = (String) call.arguments();
-                    if (contentUri != null) {
-                        loadImageInBackground(result, () -> loadContentUriImage(contentUri));
-                    } else {
-                        result.success(new byte[0]);
-                    }
-                }
-                case "loadWatchNextImage" -> {
-                    String contentUri = (String) call.arguments();
-                    if (contentUri != null) {
-                        loadImageInBackground(result, () -> loadWatchNextImage(contentUri));
-                    } else {
-                        result.success(new byte[0]);
-                    }
-                }
-                case "clearWatchNextImageCache" -> imageExecutor.execute(() -> {
-                    deleteWatchNextCacheBefore(Long.MAX_VALUE);
-                    mainHandler.post(() -> result.success(null));
-                });
-                default -> throw new IllegalArgumentException("Unknown method: " + call.method);
-            }
-        });
-
-        new EventChannel(messenger, APPS_EVENT_CHANNEL).setStreamHandler(
-                new LauncherAppsEventStreamHandler(this));
-
-        new EventChannel(messenger, NETWORK_EVENT_CHANNEL).setStreamHandler(
-                new NetworkEventStreamHandler(this));
-    }
-
-    private List<Map<String, Serializable>> getApplications() {
-        ExecutorService executor = Executors.newFixedThreadPool(4);
-        CompletionService<Pair<Boolean, List<ResolveInfo>>> queryIntentActivitiesCompletionService = new ExecutorCompletionService<>(
-                executor);
-        queryIntentActivitiesCompletionService.submit(() -> Pair.create(false, queryIntentActivities(false)));
-        queryIntentActivitiesCompletionService.submit(() -> Pair.create(true, queryIntentActivities(true)));
-        List<ResolveInfo> tvActivitiesInfo = null;
-        List<ResolveInfo> nonTvActivitiesInfo = null;
-
-        int completed = 0;
-        while (completed < 2) {
-            try {
-                var activitiesInfo = queryIntentActivitiesCompletionService.take().get();
-
-                if (!activitiesInfo.first) {
-                    tvActivitiesInfo = activitiesInfo.second;
-                } else {
-                    nonTvActivitiesInfo = activitiesInfo.second;
-                }
-            } catch (InterruptedException | ExecutionException ignored) {
-            } finally {
-                completed += 1;
-            }
-        }
-
-        CompletionService<Map<String, Serializable>> completionService = new ExecutorCompletionService<>(executor);
-
-        List<Map<String, Serializable>> applications = new ArrayList<>(
-                tvActivitiesInfo.size() + nonTvActivitiesInfo.size());
-
-        boolean settingsPresent = false;
-        int appCount = 0;
-        for (ResolveInfo tvActivityInfo : tvActivitiesInfo) {
-            if (!settingsPresent) {
-                settingsPresent = tvActivityInfo.activityInfo.packageName.equals("com.android.tv.settings");
-            }
-
-            completionService.submit(() -> buildAppMap(tvActivityInfo.activityInfo, false, null));
-            appCount += 1;
-        }
-
-        for (ResolveInfo nonTvActivityInfo : nonTvActivitiesInfo) {
-            boolean nonDuplicate = true;
-
-            if (!settingsPresent) {
-                settingsPresent = nonTvActivityInfo.activityInfo.packageName.equals("com.android.settings");
-            }
-
-            for (ResolveInfo tvActivityInfo : tvActivitiesInfo) {
-                if (tvActivityInfo.activityInfo.packageName.equals(nonTvActivityInfo.activityInfo.packageName)) {
-                    nonDuplicate = false;
-                    break;
-                }
-            }
-
-            if (nonDuplicate) {
-                appCount += 1;
-                completionService.submit(() -> buildAppMap(nonTvActivityInfo.activityInfo, true, null));
-            }
-        }
-
-        while (appCount > 0) {
-            try {
-                Future<Map<String, Serializable>> appMap = completionService.take();
-                applications.add(appMap.get());
-            } catch (InterruptedException | ExecutionException ignored) {
-            } finally {
-                appCount -= 1;
-            }
-        }
-
-        executor.shutdown();
-
-        if (!settingsPresent) {
-            PackageManager packageManager = getPackageManager();
-            Intent settingsIntent = new Intent(Settings.ACTION_SETTINGS);
-            ActivityInfo activityInfo = settingsIntent.resolveActivityInfo(packageManager, 0);
-
-            if (activityInfo != null) {
-                applications.add(buildAppMap(activityInfo, false, Settings.ACTION_SETTINGS));
-            }
-        }
-
-        return applications;
-    }
-
-    public Map<String, Serializable> getApplication(String packageName) {
-        Map<String, Serializable> map = Map.of();
-        PackageManager packageManager = getPackageManager();
-        Intent intent = packageManager.getLeanbackLaunchIntentForPackage(packageName);
-
-        if (intent == null) {
-            intent = packageManager.getLaunchIntentForPackage(packageName);
-        }
-
-        if (intent != null) {
-            ActivityInfo activityInfo = intent.resolveActivityInfo(getPackageManager(), 0);
-
-            if (activityInfo != null) {
-                map = buildAppMap(activityInfo, false, null);
-            }
-        }
-
-        return map;
-    }
-
-    private byte[] getApplicationBanner(String packageName) {
-        byte[] imageBytes = new byte[0];
-
-        PackageManager packageManager = getPackageManager();
-        try {
-            ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
-            // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
-            // only; getActivityBanner falls back to the application banner when the activity has none.
-            Intent leanbackIntent = packageManager.getLeanbackLaunchIntentForPackage(packageName);
-            Drawable drawable = leanbackIntent != null ? packageManager.getActivityBanner(leanbackIntent) : null;
-            if (drawable == null) {
-                drawable = info.loadBanner(packageManager);
-            }
-
-            if (drawable != null) {
-                imageBytes = drawableToByteArray(drawable);
-            }
-        } catch (PackageManager.NameNotFoundException ignored) {
-        }
-
-        return imageBytes;
-    }
-
-    private byte[] getApplicationIcon(String packageName) {
-        byte[] imageBytes = new byte[0];
-
-        PackageManager packageManager = getPackageManager();
-        try {
-            ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
-            Drawable drawable = info.loadIcon(packageManager);
-
-            if (drawable != null) {
-                imageBytes = drawableToByteArray(drawable);
-            }
-        } catch (PackageManager.NameNotFoundException ignored) {
-        }
-
-        return imageBytes;
-    }
-
-    private boolean applicationExists(String packageName) {
-        int flags;
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            flags = PackageManager.MATCH_UNINSTALLED_PACKAGES;
-        } else {
-            flags = PackageManager.GET_UNINSTALLED_PACKAGES;
-        }
-
-        try {
-            // Disabled packages remain installed but cannot supply launcher rows.
-            return getPackageManager().getApplicationInfo(packageName, flags).enabled;
-        } catch (PackageManager.NameNotFoundException ignored) {
-            return false;
-        }
-    }
-
-    private List<ResolveInfo> queryIntentActivities(boolean sideloaded) {
-        String category;
-        if (sideloaded) {
-            category = Intent.CATEGORY_LAUNCHER;
-        } else {
-            category = Intent.CATEGORY_LEANBACK_LAUNCHER;
-        }
-
-        // NOTE: Would be nice to query the applications that match *either* of the
-        // above categories
-        // but from the addCategory function documentation, it says that it will "use
-        // activities
-        // that provide *all* the requested categories"
-        Intent intent = new Intent(Intent.ACTION_MAIN)
-                .addCategory(category);
-
-        return getPackageManager()
-                .queryIntentActivities(intent, 0);
-    }
-
-    private Map<String, Serializable> buildAppMap(ActivityInfo activityInfo, boolean sideloaded, String action) {
-        PackageManager packageManager = getPackageManager();
-
-        String applicationName = activityInfo.loadLabel(packageManager).toString(),
-                applicationVersionName = "";
-        try {
-            applicationVersionName = packageManager.getPackageInfo(activityInfo.packageName, 0).versionName;
-        } catch (PackageManager.NameNotFoundException ignored) {
-        }
-
-        Map<String, Serializable> appMap = new HashMap<>();
-        appMap.put("name", applicationName);
-        appMap.put("packageName", activityInfo.packageName);
-        appMap.put("version", applicationVersionName);
-        appMap.put("sideloaded", sideloaded);
-
-        if (action != null) {
-            appMap.put("action", action);
-        }
-        return appMap;
-    }
-
-    private boolean launchActivityFromAction(String action) {
-        return tryStartActivity(new Intent(action));
-    }
-
-    private boolean launchApp(String packageName) {
-        PackageManager packageManager = getPackageManager();
-        Intent intent = packageManager.getLeanbackLaunchIntentForPackage(packageName);
-
-        if (intent == null) {
-            intent = packageManager.getLaunchIntentForPackage(packageName);
-        }
-
-        return tryStartActivity(intent);
-    }
-
-    private boolean openSettings() {
-        return launchActivityFromAction(Settings.ACTION_SETTINGS);
-    }
-
-    private boolean installApk(String apkPath) {
-        File apkFile = new File(apkPath);
-        if (!apkFile.exists()) {
-            return false;
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                !getPackageManager().canRequestPackageInstalls()) {
-            return false;
-        }
-
-        Uri apkUri = FileProvider.getUriForFile(
-                this,
-                getPackageName() + ".fileprovider",
-                apkFile
-        );
-
-        Intent installIntent = new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(apkUri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
-        return tryStartActivity(installIntent);
-    }
-
-    private void requestInstallUnknownAppsPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-                    .setData(Uri.parse("package:" + getPackageName()));
-            tryStartActivity(intent);
-        }
-    }
-
-    private boolean openAppInfo(String packageName) {
-        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(Uri.fromParts("package", packageName, null));
-
-        return tryStartActivity(intent);
-    }
-
-    private boolean uninstallApp(String packageName) {
-        Intent intent = new Intent(Intent.ACTION_DELETE)
-                .setData(Uri.fromParts("package", packageName, null));
-
-        return tryStartActivity(intent);
-    }
-
-    private boolean checkForGetContentAvailability() {
-        Intent getContentIntent = new Intent(Intent.ACTION_GET_CONTENT, null).setTypeAndNormalize("image/*");
-        List<ResolveInfo> intentActivities = getPackageManager().queryIntentActivities(getContentIntent, 0);
-        if (!intentActivities.isEmpty()) {
-            return true;
-        }
-        Intent openDocIntent = new Intent(Intent.ACTION_OPEN_DOCUMENT, null).setTypeAndNormalize("image/*");
-        return !getPackageManager().queryIntentActivities(openDocIntent, 0).isEmpty();
-    }
-
-    /**
-     * Picks a single file through the system file explorer. Used for images the
-     * MediaStore does not index (adb push leaves them is_pending, owned by the
-     * shell), so the content URI is read directly rather than through MediaStore.
-     */
-    private boolean pickFileViaFileExplorer(String mimeType) {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setTypeAndNormalize(mimeType);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(intent, REQUEST_CODE_FILE_EXPLORER);
-            return true;
-        } catch (ActivityNotFoundException e) {
-            return false;
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
-            String uri = resultCode == RESULT_OK && data != null && data.getData() != null
-                    ? data.getData().toString()
-                    : null;
-            pendingFileExplorerResult.success(uri);
-            pendingFileExplorerResult = null;
-            return;
-        }
-        super.onActivityResult(requestCode, resultCode, data);
-    }
-
-    /**
-     * Lists installed Projectivy wallpaper provider plugins (e.g. Aerial Views)
-     * so they can be used as a wallpaper source. The plugin contract:
-     * a service answering action tv.projectivy.plugin.WALLPAPER_PROVIDER with
-     * apiVersion / uuid / name meta-data.
-     */
-    private List<Map<String, Serializable>> getWallpaperProviders() {
+private List<Map<String, Serializable>> getWallpaperProviders() {
         List<Map<String, Serializable>> providers = new ArrayList<>();
         Intent intent = new Intent(WALLPAPER_PROVIDER_ACTION);
         List<ResolveInfo> services = getPackageManager().queryIntentServices(intent, PackageManager.GET_META_DATA);
@@ -819,291 +238,6 @@ public class MainActivity extends FlutterActivity {
      * so the user can configure the provider itself (e.g. Aerial Views
      * playlists). The activity name may be relative to the provider package.
      */
-    private boolean openWallpaperProviderSettings(String uuid) {
-        ResolveInfo provider = findWallpaperProvider(uuid);
-        if (provider == null || provider.serviceInfo == null) {
-            return false;
-        }
-        String settingsActivity = provider.serviceInfo.metaData == null
-                ? null
-                : provider.serviceInfo.metaData.getString("settingsActivity");
-        if (settingsActivity == null || settingsActivity.isEmpty()) {
-            return false;
-        }
-        if (settingsActivity.startsWith(".")) {
-            settingsActivity = provider.serviceInfo.packageName + settingsActivity;
-        }
-        Intent intent = new Intent();
-        intent.setComponent(new ComponentName(provider.serviceInfo.packageName, settingsActivity));
-        return tryStartActivity(intent);
-    }
-
-    private boolean isDefaultLauncher() {
-        Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        ResolveInfo defaultLauncher = getPackageManager().resolveActivity(intent, 0);
-
-        if (defaultLauncher != null && defaultLauncher.activityInfo != null) {
-            return defaultLauncher.activityInfo.packageName.equals(getPackageName());
-        }
-
-        return false;
-    }
-
-    private boolean startAmbientMode() {
-        Intent intent = new Intent(Intent.ACTION_MAIN)
-                .setClassName("com.android.systemui", "com.android.systemui.Somnambulator");
-
-        return tryStartActivity(intent);
-    }
-
-    private Map<String, Object> getActiveNetworkInformation() {
-        ConnectivityManager connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return NetworkUtils.getNetworkInformation(this, connectivityManager.getActiveNetwork());
-        } else {
-            // noinspection deprecation
-            return NetworkUtils.getNetworkInformation(this, connectivityManager.getActiveNetworkInfo());
-        }
-    }
-
-    private boolean tryStartActivity(Intent intent) {
-        boolean success = true;
-
-        try {
-            startActivity(intent);
-        } catch (Exception ignored) {
-            success = false;
-        }
-
-        return success;
-    }
-
-    private byte[] drawableToByteArray(Drawable drawable) {
-        if (drawable.getIntrinsicWidth() <= 0 || drawable.getIntrinsicHeight() <= 0) {
-            return new byte[0];
-        }
-
-        Bitmap bitmap;
-        if (drawable instanceof BitmapDrawable bitmapDrawable) {
-            bitmap = bitmapDrawable.getBitmap();
-        } else {
-            bitmap = drawableToBitmap(drawable);
-        }
-        ByteArrayOutputStream stream = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-        return stream.toByteArray();
-    }
-
-    Bitmap drawableToBitmap(Drawable drawable) {
-        Bitmap bitmap = Bitmap.createBitmap(
-                drawable.getIntrinsicWidth(),
-                drawable.getIntrinsicHeight(),
-                Bitmap.Config.ARGB_8888);
-
-        Canvas canvas = new Canvas(bitmap);
-        drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
-        drawable.draw(canvas);
-        return bitmap;
-    }
-
-    private long getDailyWifiUsage() {
-        if (!checkUsageStatsPermission()) {
-            return -1;
-        }
-
-        NetworkStatsManager networkStatsManager = (NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
-        if (networkStatsManager == null)
-            return 0;
-
-        java.util.Calendar calendar = java.util.Calendar.getInstance();
-        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        calendar.set(java.util.Calendar.MINUTE, 0);
-        calendar.set(java.util.Calendar.SECOND, 0);
-        calendar.set(java.util.Calendar.MILLISECOND, 0);
-        long startTime = calendar.getTimeInMillis();
-        long endTime = System.currentTimeMillis();
-
-        long totalBytes = 0;
-        try {
-            NetworkStats.Bucket bucket = networkStatsManager.querySummaryForDevice(
-                    NetworkCapabilities.TRANSPORT_WIFI,
-                    "",
-                    startTime,
-                    endTime);
-            totalBytes = bucket.getRxBytes() + bucket.getTxBytes();
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
-
-        return totalBytes;
-    }
-
-    private long getWeeklyWifiUsage() {
-        if (!checkUsageStatsPermission()) {
-            return -1;
-        }
-
-        NetworkStatsManager networkStatsManager = (NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
-        if (networkStatsManager == null)
-            return 0;
-
-        java.util.Calendar calendar = java.util.Calendar.getInstance();
-        calendar.set(java.util.Calendar.DAY_OF_WEEK, calendar.getFirstDayOfWeek());
-        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        calendar.set(java.util.Calendar.MINUTE, 0);
-        calendar.set(java.util.Calendar.SECOND, 0);
-        calendar.set(java.util.Calendar.MILLISECOND, 0);
-        long startTime = calendar.getTimeInMillis();
-        long endTime = System.currentTimeMillis();
-
-        long totalBytes = 0;
-        try {
-            NetworkStats.Bucket bucket = networkStatsManager.querySummaryForDevice(
-                    NetworkCapabilities.TRANSPORT_WIFI,
-                    "",
-                    startTime,
-                    endTime);
-            totalBytes = bucket.getRxBytes() + bucket.getTxBytes();
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
-
-        return totalBytes;
-    }
-
-    private long getMonthlyWifiUsage() {
-        if (!checkUsageStatsPermission()) {
-            return -1;
-        }
-
-        NetworkStatsManager networkStatsManager = (NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
-        if (networkStatsManager == null)
-            return 0;
-
-        java.util.Calendar calendar = java.util.Calendar.getInstance();
-        calendar.set(java.util.Calendar.DAY_OF_MONTH, 1);
-        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0);
-        calendar.set(java.util.Calendar.MINUTE, 0);
-        calendar.set(java.util.Calendar.SECOND, 0);
-        calendar.set(java.util.Calendar.MILLISECOND, 0);
-        long startTime = calendar.getTimeInMillis();
-        long endTime = System.currentTimeMillis();
-
-        long totalBytes = 0;
-        try {
-            NetworkStats.Bucket bucket = networkStatsManager.querySummaryForDevice(
-                    NetworkCapabilities.TRANSPORT_WIFI,
-                    "",
-                    startTime,
-                    endTime);
-            totalBytes = bucket.getRxBytes() + bucket.getTxBytes();
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
-
-        return totalBytes;
-    }
-
-    private boolean checkUsageStatsPermission() {
-        AppOpsManager appOps = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
-        int mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), getPackageName());
-        return mode == AppOpsManager.MODE_ALLOWED;
-    }
-
-    private void requestUsageStatsPermission() {
-        Intent intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
-        tryStartActivity(intent);
-    }
-
-    private boolean checkWriteSettingsPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return Settings.System.canWrite(this);
-        }
-        return true;
-    }
-
-    private void requestWriteSettingsPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Intent intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS);
-            intent.setData(Uri.parse("package:" + getPackageName()));
-            tryStartActivity(intent);
-        }
-    }
-
-    private boolean setSystemBrightness(int brightness) {
-        if (checkWriteSettingsPermission()) {
-            try {
-                android.content.ContentResolver resolver = getContentResolver();
-                // 1. Standard Android brightness
-                Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-                Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, brightness);
-                
-                // 2. Try common TV "Backlight" keys (Vendor specific)
-                Settings.System.putInt(resolver, "backlight", brightness);
-                Settings.System.putInt(resolver, "backlight_level", brightness);
-                
-                return true;
-            } catch (Exception e) {
-                // Ignore errors on specific keys as they may not exist
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean openWifiSettings() {
-        // 1. Try Android Q+ WiFi panel
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            Intent panelIntent = new Intent(Settings.Panel.ACTION_WIFI);
-            if (tryStartActivity(panelIntent)) {
-                return true;
-            }
-        }
-
-        // 2. Try standard WiFi settings
-        Intent wifiIntent = new Intent(Settings.ACTION_WIFI_SETTINGS);
-        if (tryStartActivity(wifiIntent)) {
-            return true;
-        }
-
-        // 3. Fallback to general wireless settings
-        Intent wirelessIntent = new Intent(Settings.ACTION_WIRELESS_SETTINGS);
-        if (tryStartActivity(wirelessIntent)) {
-            return true;
-        }
-
-        // 4. Final fallback - open main settings
-        return launchActivityFromAction(Settings.ACTION_SETTINGS);
-    }
-
-    private boolean openScreensaverSettings() {
-        // 1. Try Android TV specific screensaver settings (DaydreamActivity - from
-        // Aerial Views)
-        Intent tvIntent = new Intent(Intent.ACTION_MAIN);
-        tvIntent.setClassName("com.android.tv.settings",
-                "com.android.tv.settings.device.display.daydream.DaydreamActivity");
-        if (tryStartActivity(tvIntent)) {
-            return true;
-        }
-
-        // 2. Try standard Android screensaver/dream settings
-        Intent dreamIntent = new Intent(Settings.ACTION_DREAM_SETTINGS);
-        if (tryStartActivity(dreamIntent)) {
-            return true;
-        }
-
-        // 3. FALLBACK: Try Display Settings (often contains screensaver on newer
-        // Android TV/Google TV)
-        Intent displayIntent = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
-        if (tryStartActivity(displayIntent)) {
-            return true;
-        }
-
-        // 4. Final fallback - open main settings
-        return launchActivityFromAction(Settings.ACTION_SETTINGS);
-    }
-
     private boolean checkWatchNextPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return true;
@@ -1246,81 +380,6 @@ public class MainActivity extends FlutterActivity {
         return items.subList(0, Math.min(items.size(), limit));
     }
 
-    private boolean launchWatchNextItem(String packageName, String contentId, String action) {
-        android.util.Log.d("MainActivity", "launchWatchNextItem: packageName=" + packageName + ", contentId=" + contentId + ", action=" + action);
-
-        // Try to use the intent action/uri from arguments first
-        if (action != null && !action.isEmpty()) {
-            try {
-                Intent intent;
-                if (action.startsWith("intent://")) {
-                    android.util.Log.d("MainActivity", "Parsing intent URI: " + action);
-                    intent = Intent.parseUri(action, Intent.URI_INTENT_SCHEME);
-                } else if (action.startsWith("content://") || action.startsWith("http://") || action.startsWith("https://")) {
-                    android.util.Log.d("MainActivity", "Creating VIEW intent for URI: " + action);
-                    intent = new Intent(Intent.ACTION_VIEW, Uri.parse(action));
-                } else if (action.contains(":")) {
-                    try {
-                        android.util.Log.d("MainActivity", "Trying to parse as intent URI: " + action);
-                        intent = Intent.parseUri(action, Intent.URI_INTENT_SCHEME);
-                    } catch (Exception e) {
-                        android.util.Log.w("MainActivity", "Failed to parse as intent URI, treating as action: " + action);
-                        intent = new Intent(action);
-                    }
-                } else {
-                    android.util.Log.d("MainActivity", "Creating intent with action: " + action);
-                    intent = new Intent(action);
-                }
-
-                if (packageName != null) {
-                    intent.setPackage(packageName);
-                    android.util.Log.d("MainActivity", "Set package to: " + packageName);
-                }
-                if (contentId != null) {
-                    intent.putExtra("contentId", contentId);
-                    android.util.Log.d("MainActivity", "Added contentId extra: " + contentId);
-                }
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                android.util.Log.d("MainActivity", "Starting activity with intent: " + intent.toUri(0));
-                return tryStartActivity(intent);
-            } catch (Exception e) {
-                android.util.Log.e("MainActivity", "Failed to launch with action/uri: " + action, e);
-            }
-        }
-
-        // Fallback to package name
-        if (packageName == null) {
-            android.util.Log.w("MainActivity", "No package name or action available, cannot launch");
-            return false;
-        }
-
-        try {
-            android.util.Log.d("MainActivity", "Falling back to package launch: " + packageName);
-            PackageManager pm = getPackageManager();
-            Intent intent = pm.getLeanbackLaunchIntentForPackage(packageName);
-            if (intent == null) {
-                intent = pm.getLaunchIntentForPackage(packageName);
-            }
-
-            if (intent != null) {
-                if (contentId != null) {
-                    intent.putExtra("contentId", contentId);
-                }
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                return tryStartActivity(intent);
-            } else {
-                android.util.Log.w("MainActivity", "No launch intent found for package: " + packageName);
-            }
-        } catch (Exception e) {
-            android.util.Log.e("MainActivity", "Error launching Watch Next item for package: " + packageName, e);
-        }
-
-        return false;
-    }
-
-    /**
-     * Load image bytes from a content:// URI
-     */
     private byte[] loadContentUriImage(String contentUri) {
         android.util.Log.d("MainActivity", "Loading content URI image: " + contentUri);
         try {
@@ -1333,6 +392,7 @@ public class MainActivity extends FlutterActivity {
                     byte[] buffer = new byte[8192];  // Increased buffer size
                     int length;
                     while ((length = inputStream.read(buffer)) != -1) {
+                        if (byteArrayOutputStream.size()+length > 16777216) return new byte[0];
                         byteArrayOutputStream.write(buffer, 0, length);
                     }
                     byte[] result = byteArrayOutputStream.toByteArray();
@@ -1351,58 +411,6 @@ public class MainActivity extends FlutterActivity {
         return new byte[0];
     }
 
-    /**
-     * Runs an image load off the main thread. Content providers can take seconds per image
-     * (Jellyfin re-encodes every poster), which would otherwise freeze the whole launcher.
-     */
-    private void loadImageInBackground(MethodChannel.Result result, Callable<byte[]> loader) {
-        imageExecutor.execute(() -> {
-            byte[] bytes;
-            try {
-                bytes = loader.call();
-            } catch (Throwable t) {
-                android.util.Log.e("MainActivity", "Error loading image in background", t);
-                bytes = new byte[0];
-            }
-            final byte[] reply = bytes;
-            mainHandler.post(() -> result.success(reply));
-        });
-    }
-
-    /**
-     * Load a Watch Next image from a content:// or http(s) URI, scaled down to the screen and cached
-     * on disk for a week so that later cold starts do not have to ask the provider again.
-     */
-    private byte[] loadWatchNextImage(String uri) {
-        File cacheFile = new File(watchNextCacheDir(), sha256(uri));
-        if (cacheFile.lastModified() > System.currentTimeMillis() - WATCH_NEXT_CACHE_MAX_AGE_MS) {
-            byte[] cached = readFile(cacheFile);
-            if (cached.length > 0) {
-                return cached;
-            }
-        }
-
-        byte[] original = uri.startsWith("content://") ? loadContentUriImage(uri) : downloadImage(uri);
-        if (original.length == 0) {
-            return original;
-        }
-
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(original, 0, original.length, bounds);
-        // Small images are not cached: a provider that fails may answer with a placeholder icon.
-        if (bounds.outWidth < WATCH_NEXT_CACHE_MIN_WIDTH) {
-            return original;
-        }
-
-        // Scale to the screen, but never below 1080p in case the UI is rendered at a lower resolution.
-        int maxWidth = Math.max(getResources().getDisplayMetrics().widthPixels, WATCH_NEXT_MIN_IMAGE_WIDTH);
-        byte[] scaled = scaleDownImage(original, bounds.outWidth, maxWidth);
-        deleteWatchNextCacheBefore(System.currentTimeMillis() - WATCH_NEXT_CACHE_MAX_AGE_MS);
-        writeFile(cacheFile, scaled);
-        return scaled;
-    }
-
     private static byte[] downloadImage(String url) {
         HttpURLConnection connection = null;
         try {
@@ -1417,6 +425,7 @@ public class MainActivity extends FlutterActivity {
                 byte[] buffer = new byte[8192];
                 int length;
                 while ((length = inputStream.read(buffer)) != -1) {
+                    if (stream.size()+length > 16777216) return new byte[0];
                     stream.write(buffer, 0, length);
                 }
                 return stream.toByteArray();
@@ -1431,254 +440,411 @@ public class MainActivity extends FlutterActivity {
         }
     }
 
-    private byte[] scaleDownImage(byte[] original, int width, int maxWidth) {
-        if (width <= maxWidth) {
-            return original;
-        }
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inSampleSize = 1;
-        while (width / (options.inSampleSize * 2) >= maxWidth) {
-            options.inSampleSize *= 2;
-        }
-        Bitmap bitmap = BitmapFactory.decodeByteArray(original, 0, original.length, options);
-        if (bitmap == null) {
-            return original;
-        }
-        if (bitmap.getWidth() > maxWidth) {
-            int height = Math.round(bitmap.getHeight() * (maxWidth / (float) bitmap.getWidth()));
-            Bitmap resized = Bitmap.createScaledBitmap(bitmap, maxWidth, Math.max(height, 1), true);
-            if (resized != bitmap) {
-                bitmap.recycle();
-                bitmap = resized;
+        private final ExecutorService data = Executors.newSingleThreadExecutor();
+    private final ExecutorService images = Executors.newFixedThreadPool(2);
+    private final ExecutorService walls = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final LruCache<String,Bitmap> cache = new LruCache<String,Bitmap>(10*1024*1024) {
+        protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
+    };
+    private SharedPreferences legacy, prefs;
+    private LinearLayout home;
+    private FrameLayout root;
+    private ImageView poster;
+    private VideoView video;
+    private File docs;
+    private boolean foreground, busy, pending;
+    private volatile int generation;
+    private int revision, width, accent;
+    private void visibleArt(View v){
+        if(v instanceof ImageView img && img.getTag(R.id.native_pkg) instanceof String pkg && img.getTag()==null && img.getGlobalVisibleRect(new Rect()))art(img,pkg,generation);
+        if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++)visibleArt(group.getChildAt(i));
+    }
+    private String focused, activeUri;
+    private final Runnable poll = () -> wallpaper(true);
+    private final Map<String,String> labels = new HashMap<>();
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private boolean flag(String k,boolean d){return prefs.getBoolean(k,legacy.getBoolean("flutter."+k,d));}
+    private String setting(String k){return prefs.getString(k,legacy.getString("flutter."+k,""));}
+    private void toast(String t){Toast.makeText(this,t,Toast.LENGTH_SHORT).show();}
+    private LinearLayout line(boolean horizontal){
+        LinearLayout v=new LinearLayout(this);
+        v.setOrientation(horizontal?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        return v;
+    }
+    private TextView text(String s,int size){
+        TextView v=new TextView(this);
+        v.setText(s);v.setTextSize(size);v.setTextColor(Color.WHITE);
+        v.setSingleLine();v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setShadowLayer(5,0,2,Color.BLACK);
+        v.setPadding(dp(9),dp(6),dp(9),dp(6));return v;
+    }
+    private void decorate(View v,boolean on){
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(on?0xe42b405e:0xc4151c2a);bg.setCornerRadius(dp(9));
+        if(on)bg.setStroke(dp(2),accent);
+        v.setBackground(bg);
+    }
+    private void interactive(View v,String key,Runnable click){
+        v.setFocusable(true);v.setClickable(true);decorate(v,false);
+        v.setOnClickListener(x->click.run());
+        v.setOnFocusChangeListener((x,on)->{
+            if(on)focused=key;
+            decorate(x,on);
+            float scale=on&&flag("app_highlight_animation_enabled",true)?1.045f:1;
+            x.animate().scaleX(scale).scaleY(scale).setDuration(95).start();
+        });
+    }
+    @Override protected void onCreate(Bundle b){
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        prefs=getSharedPreferences("native_home",0);
+        legacy=getSharedPreferences("FlutterSharedPreferences",0);
+        docs=getDir("flutter",0);
+        width=getResources().getDisplayMetrics().widthPixels;
+        try{accent=Color.parseColor("#"+setting("accent_color"));}catch(Exception e){accent=0xff51dfff;}
+        root=new FrameLayout(this);root.setBackgroundColor(0xff101828);
+        poster=new ImageView(this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        root.addView(poster,-1,-1);
+        View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0x77051020,0x11051020,0xb5051020}));root.addView(shade,-1,-1);
+        LinearLayout body=line(false);body.setGravity(Gravity.TOP);
+        body.setPadding(dp(30),dp(15),dp(30),0);
+        LinearLayout bar=line(true);
+        bar.addView(text("PowerLauncher",20),new LinearLayout.LayoutParams(0,-2,1));
+        TextClock clock=new TextClock(this);clock.setTextSize(18);clock.setTextColor(Color.WHITE);
+        clock.setPadding(0,0,dp(22),0);bar.addView(clock);
+        clock.setVisibility(flag("show_time_in_status_bar",true)?View.VISIBLE:View.GONE);
+        TextView menu=text("Settings",15);interactive(menu,"menu",this::settings);bar.addView(menu);
+        body.addView(bar,-1,-2);
+        ScrollView scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
+        home=line(false);home.setGravity(Gravity.TOP);home.setPadding(0,dp(14),0,dp(36));
+        scroll.addView(home,-1,-2);body.addView(scroll,-1,-1);
+        root.addView(body,-1,-1);setContentView(root);
+        home.getViewTreeObserver().addOnScrollChangedListener(()->visibleArt(home));
+        if(prefs.getBoolean("classic",false))classic();
+    }
+    private void classic(){
+        startActivity(new Intent(this,ClassicActivity.class));finish();
+    }
+    @Override protected void onResume(){
+        super.onResume();if(isFinishing())return;
+        foreground=true;WallpaperRefreshReceiver.setListener(()->{
+            if(foreground&&WallpaperRefreshReceiver.consumePending(this)) wallpaper(true);
+        });
+        boolean refresh=WallpaperRefreshReceiver.consumePending(this);
+        wallpaper(refresh||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
+        reload();
+    }
+    @Override protected void onPause(){
+        foreground=false;revision++;generation++;ui.removeCallbacks(poll);
+        WallpaperRefreshReceiver.setListener(null);stopVideo();super.onPause();
+    }
+    @Override protected void onDestroy(){
+        data.shutdownNow();images.shutdownNow();walls.shutdownNow();cache.evictAll();super.onDestroy();
+    }
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=20)cache.evictAll();}
+    @Override public void onBackPressed(){if(home.getChildCount()>0)home.requestFocus(View.FOCUS_FORWARD);}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);onBackPressed();}
+    @Override public boolean onKeyDown(int key,KeyEvent e){
+        if(key==KeyEvent.KEYCODE_MENU){if(e.getRepeatCount()==0)settings();return true;}
+        return super.onKeyDown(key,e);
+    }
+    private void settings(){
+        String[] options={"Wallpaper source","Refresh wallpaper","Columns","Watch Next","Focus animation","System settings","Classic mode · Menu to return"};
+        new AlertDialog.Builder(this).setTitle("PowerLauncher   0.9.0 Beta").setItems(options,(d,i)->{
+            switch(i){
+                case 0 -> sources();
+                case 1 -> wallpaper(true);
+                case 2 -> new AlertDialog.Builder(this).setTitle("Apps per row").setItems(new String[]{"4","5","6","7","8"},(x,n)->{
+                    prefs.edit().putInt("columns",n+4).apply();reload();
+                }).show();
+                case 3 -> {
+                    boolean next=!flag("show_watch_next_section",false);
+                    prefs.edit().putBoolean("show_watch_next_section",next).apply();
+                    if(next&&!checkWatchNextPermission())requestWatchNextPermission();
+                    else reload();
+                }
+                case 4 -> {boolean on=!flag("app_highlight_animation_enabled",true);prefs.edit().putBoolean("app_highlight_animation_enabled",on).apply();toast(on?"Animation on":"Animation off");}
+                case 5 -> open(new Intent(Settings.ACTION_SETTINGS));
+                case 6 -> {prefs.edit().putBoolean("classic",true).apply();classic();}
             }
-        }
-        ByteArrayOutputStream stream = new ByteArrayOutputStream();
-        // JPEG has no alpha channel: transparent areas would turn black.
-        if (bitmap.hasAlpha()) {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-        } else {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream);
-        }
-        bitmap.recycle();
-        android.util.Log.d("MainActivity", "Scaled Watch Next image from " + original.length + " to " + stream.size() + " bytes");
-        return stream.toByteArray();
+        }).show();
     }
-
-    private File watchNextCacheDir() {
-        return new File(getCacheDir(), "watch_next");
+    private void open(Intent intent){
+        try{if(intent==null)throw new ActivityNotFoundException();startActivity(intent);}
+        catch(Exception e){toast("Unavailable on this TV");}
     }
-
-    private void deleteWatchNextCacheBefore(long time) {
-        File[] files = watchNextCacheDir().listFiles();
-        if (files == null) {
-            return;
-        }
-        for (File file : files) {
-            if (file.lastModified() < time) {
-                file.delete();
+    private void sources(){
+        List<Map<String,Serializable>> list=getWallpaperProviders();
+        List<String> names=new ArrayList<>();names.add("Use Classic selection");names.add("Local wallpaper");
+        for(var row:list)names.add((String)row.get("name"));
+        new AlertDialog.Builder(this).setTitle("Wallpaper source").setItems(names.toArray(new String[0]),(d,i)->{
+            var edit=prefs.edit();
+            if(i==0)edit.remove("wallpaper_provider_uuid");
+            else edit.putString("wallpaper_provider_uuid",i==1?"":(String)list.get(i-2).get("uuid"));
+            edit.apply();stopVideo();poster.setImageDrawable(null);wallpaper(true);
+        }).show();
+    }
+    private void launch(String pkg){
+        PackageManager pm=getPackageManager();
+        Intent i=pm.getLeanbackLaunchIntentForPackage(pkg);
+        if(i==null)i=pm.getLaunchIntentForPackage(pkg);
+        if(i!=null)prefs.edit().putLong("used."+pkg,System.currentTimeMillis()).apply();
+        open(i);
+    }
+    private void edit(String group,String pkg,List<String> entries){
+        String key="order."+group;
+        Set<String> pins=new HashSet<>(prefs.getStringSet("pins",Collections.emptySet()));
+        new AlertDialog.Builder(this).setTitle(labels.get(pkg)).setItems(new String[]{
+            pins.contains(pkg)?"Unpin":"Pin to top","Move earlier","Move later","App info","Restore category order"
+        },(d,n)->{
+            if(n==0){if(!pins.remove(pkg))pins.add(pkg);prefs.edit().putStringSet("pins",pins).apply();}
+            if(n==1||n==2){
+                int from=entries.indexOf(pkg),to=from+(n==1?-1:1);
+                if(to<0||to>=entries.size())return;
+                List<String> copy=new ArrayList<>(entries);Collections.swap(copy,from,to);
+                prefs.edit().putString(key,android.text.TextUtils.join(",",copy)).apply();
             }
-        }
+            if(n==3){open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));return;}
+            if(n==4)prefs.edit().remove(key).apply();
+            reload();
+        }).show();
     }
-
-    private static String sha256(String value) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                hex.append(String.format("%02x", b));
+    static class Group {
+        String id,title;
+        int columns=6;
+        boolean horizontal;
+        List<String> apps=new ArrayList<>();
+        Group(String i,String t){id=i;title=t;}
+    }
+    private void reload(){
+        int token=++generation;
+        data.execute(()->{
+            Map<String,String> names=new HashMap<>();
+            PackageManager pm=getPackageManager();
+            for(String category:new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER}){
+                for(ResolveInfo r:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category),0)){
+                    String pkg=r.activityInfo.packageName;
+                    if(!pkg.equals(getPackageName())&&!names.containsKey(pkg))
+                        names.put(pkg,r.loadLabel(pm).toString());
+                }
             }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static byte[] readFile(File file) {
-        if (!file.isFile()) {
-            return new byte[0];
-        }
-        try (InputStream inputStream = new FileInputStream(file)) {
-            ByteArrayOutputStream stream = new ByteArrayOutputStream((int) file.length());
-            byte[] buffer = new byte[8192];
-            int length;
-            while ((length = inputStream.read(buffer)) != -1) {
-                stream.write(buffer, 0, length);
-            }
-            return stream.toByteArray();
-        } catch (IOException e) {
-            return new byte[0];
-        }
-    }
-
-    // Written to a temporary file first: the launcher is often killed for memory mid-write.
-    private static void writeFile(File file, byte[] bytes) {
-        File directory = file.getParentFile();
-        if (directory == null || (!directory.isDirectory() && !directory.mkdirs())) {
-            return;
-        }
-        File temporary = new File(directory, file.getName() + ".tmp");
-        try (FileOutputStream outputStream = new FileOutputStream(temporary)) {
-            outputStream.write(bytes);
-        } catch (IOException e) {
-            temporary.delete();
-            return;
-        }
-        if (!temporary.renameTo(file)) {
-            temporary.delete();
-        }
-    }
-
-    private static final int MEDIA_PERMISSION_REQUEST_CODE = 9001;
-
-    private boolean areMediaPermissionsAvailable() {
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(
-                    getPackageName(), PackageManager.GET_PERMISSIONS);
-            if (info.requestedPermissions != null) {
-                for (String p : info.requestedPermissions) {
-                    if (Manifest.permission.READ_MEDIA_IMAGES.equals(p) ||
-                        Manifest.permission.READ_EXTERNAL_STORAGE.equals(p)) {
-                        return true;
+            List<Group> groups=new ArrayList<>();
+            Set<String> remaining=new HashSet<>(names.keySet());
+            File dbFile=new File(docs,"db.sqlite");
+            if(dbFile.isFile())try(SQLiteDatabase db=SQLiteDatabase.openDatabase(dbFile.getPath(),null,SQLiteDatabase.OPEN_READONLY)){
+                try(Cursor c=db.rawQuery("SELECT package_name FROM apps WHERE hidden=1",null)){
+                    while(c.moveToNext()){names.remove(c.getString(0));remaining.remove(c.getString(0));}
+                }
+                try(Cursor c=db.rawQuery("SELECT id,name,columns_count,type,sort FROM categories ORDER BY [order]",null)){
+                    while(c.moveToNext()){
+                        Group g=new Group(c.getString(0),c.getString(1));
+                        g.columns=c.getInt(2);g.horizontal=c.getInt(3)==0;
+                        try(Cursor links=db.rawQuery("SELECT app_package_name FROM apps_categories WHERE category_id=? ORDER BY [order]",new String[]{g.id})){
+                            while(links.moveToNext()){
+                                String pkg=links.getString(0);
+                                if(names.containsKey(pkg)){g.apps.add(pkg);remaining.remove(pkg);}
+                            }
+                        }
+                        if(c.getInt(4)==1)g.apps.sort(Comparator.comparing(names::get,String.CASE_INSENSITIVE_ORDER));
+                        if(c.getInt(4)==2)g.apps.sort(Comparator.comparingLong(p->-prefs.getLong("used."+p,0)));
+                        groups.add(g);
                     }
                 }
+            }catch(Exception e){Log.w("PowerLauncher","Layout unavailable",e);groups.clear();remaining=new HashSet<>(names.keySet());}
+            Group all=new Group("other","All Apps");
+            for(Group g:groups)if("All Apps".equals(g.title))all=g;
+            if(!groups.contains(all))groups.add(all);
+            List<String> extras=new ArrayList<>(remaining);
+            extras.sort(Comparator.comparing(names::get,String.CASE_INSENSITIVE_ORDER));all.apps.addAll(extras);
+            Group pins=new Group("pins","Pinned");pins.horizontal=true;
+            for(String pkg:prefs.getStringSet("pins",Collections.emptySet()))if(names.containsKey(pkg))pins.apps.add(pkg);
+            groups.add(0,pins);
+            for(Group g:groups){
+                List<String> order=Arrays.asList(prefs.getString("order."+g.id,"").split(","));
+                g.apps.sort(Comparator.comparingInt(p->order.contains(p)?order.indexOf(p):Integer.MAX_VALUE));
             }
-        } catch (Exception ignored) {
-        }
-        return false;
-    }
-
-    private boolean checkMediaPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-                && checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED;
-        }
-        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void requestMediaPermissions() {
-        String[] permissions;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions = new String[]{
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO
-            };
-        } else {
-            permissions = new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
-        }
-        ActivityCompat.requestPermissions(this, permissions, MEDIA_PERMISSION_REQUEST_CODE);
-    }
-
-    private List<Map<String, Object>> getMediaStoreImages() {
-        List<Map<String, Object>> images = new ArrayList<>();
-        String[] projection = {
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.DATA,
-            MediaStore.Images.Media.DATE_ADDED
-        };
-        String sortOrder = MediaStore.Images.Media.DATE_ADDED + " DESC";
-
-        try (Cursor cursor = getContentResolver().query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection, null, null, sortOrder)) {
-            if (cursor != null) {
-                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
-                int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME);
-                int dataCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA);
-                while (cursor.moveToNext()) {
-                    long id = cursor.getLong(idCol);
-                    Uri contentUri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, String.valueOf(id));
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("id", id);
-                    item.put("name", cursor.getString(nameCol));
-                    item.put("path", cursor.getString(dataCol));
-                    item.put("uri", contentUri.toString());
-                    images.add(item);
+            List<Map<String,Object>> next=flag("show_watch_next_section",false)&&Build.VERSION.SDK_INT>=26?getWatchNextItems(12):Collections.emptyList();
+            ui.post(()->{
+                if(!foreground||generation!=token)return;
+                String previous=focused;home.removeAllViews();labels.clear();labels.putAll(names);
+                if(!next.isEmpty()){
+                    home.addView(text("Watch Next",16));
+                    LinearLayout row=strip();
+                    for(var item:next){
+                        String pkg=(String)item.get("packageName");
+                        if(pkg==null||pkg.equals(getPackageName()))continue;
+                        TextView v=text((String)item.get("title"),15);
+                        interactive(v,"watch."+item.get("id"),()->{
+                            String action=(String)item.get("intentUri");
+                            if(action==null){launch(pkg);return;}
+                            try{
+                                Intent parsed=Intent.parseUri(action,Intent.URI_INTENT_SCHEME);
+                                if(parsed.getData()==null){launch(pkg);return;}
+                                Intent play=new Intent(Intent.ACTION_VIEW,parsed.getData()).setPackage(pkg);
+                                if(play.resolveActivity(pm)==null)launch(pkg);else open(play);
+                            }catch(Exception e){launch(pkg);}
+                        });
+                        row.addView(v,box(dp(210),dp(55)));
+                    }
                 }
-            }
-        } catch (Exception ignored) {
-        }
-        return images;
-    }
-
-    private List<Map<String, Object>> getMediaStoreVideos() {
-        List<Map<String, Object>> videos = new ArrayList<>();
-        String[] projection = {
-            MediaStore.Video.Media._ID,
-            MediaStore.Video.Media.DISPLAY_NAME,
-            MediaStore.Video.Media.DATA,
-            MediaStore.Video.Media.DATE_ADDED
-        };
-        String sortOrder = MediaStore.Video.Media.DATE_ADDED + " DESC";
-
-        try (Cursor cursor = getContentResolver().query(
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                projection, null, null, sortOrder)) {
-            if (cursor != null) {
-                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID);
-                int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME);
-                int dataCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATA);
-                while (cursor.moveToNext()) {
-                    long id = cursor.getLong(idCol);
-                    Uri contentUri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, String.valueOf(id));
-                    Map<String, Object> item = new HashMap<>();
-                    item.put("id", id);
-                    item.put("name", cursor.getString(nameCol));
-                    item.put("path", cursor.getString(dataCol));
-                    item.put("uri", contentUri.toString());
-                    videos.add(item);
+                View first=null,restore=null;
+                for(Group g:groups){
+                    if(g.apps.isEmpty())continue;
+                    if(flag("show_category_titles",true))home.addView(text(g.title,16));
+                    int count=Math.max(3,Math.min(10,prefs.getInt("columns",g.columns)));
+                    int w=(width-dp(60))/count-dp(12);
+                    LinearLayout row=g.horizontal?strip():null;
+                    for(int i=0;i<g.apps.size();i++){
+                        if(!g.horizontal&&i%count==0){row=line(true);home.addView(row,-1,-2);}
+                        String pkg=g.apps.get(i),key=g.id+"."+pkg;
+                        LinearLayout tile=line(false);tile.setPadding(dp(3),dp(3),dp(3),dp(3));
+                        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        tile.addView(image,-1,w*9/16);tile.addView(text(names.get(pkg),12),-1,-2);
+                        interactive(tile,key,()->launch(pkg));
+                        tile.setOnLongClickListener(v->{edit(g.id,pkg,g.apps);return true;});
+                        row.addView(tile,box(w,-2));
+                        if(first==null)first=tile;
+                        if(key.equals(previous))restore=tile;
+                        image.setTag(R.id.native_pkg,pkg);
+                        image.post(()->{if(image.getGlobalVisibleRect(new Rect()))art(image,pkg,token);});
+                    }
                 }
-            }
-        } catch (Exception ignored) {
-        }
-        return videos;
+                if(restore!=null)restore.requestFocus();else if(first!=null&&!"menu".equals(previous))first.requestFocus();
+                reportFullyDrawn();
+            });
+        });
     }
-
-    private byte[] getMediaStoreVideoThumbnail(long id, String path) {
-        Bitmap bitmap = null;
-        try {
-            if (id >= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Uri uri = android.content.ContentUris.withAppendedId(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id);
-                bitmap = getContentResolver().loadThumbnail(
-                    uri, new android.util.Size(256, 256), null);
-            }
-        } catch (Exception ignored) {
-        }
-
-        if (bitmap == null && path != null && !path.isEmpty()) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    bitmap = android.media.ThumbnailUtils.createVideoThumbnail(
-                        new File(path), new android.util.Size(256, 256), null);
-                } else {
-                    bitmap = android.media.ThumbnailUtils.createVideoThumbnail(
-                        path, MediaStore.Images.Thumbnails.MINI_KIND);
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        if (bitmap == null && path != null && !path.isEmpty()) {
-            android.media.MediaMetadataRetriever retriever = null;
-            try {
-                retriever = new android.media.MediaMetadataRetriever();
-                retriever.setDataSource(path);
-                bitmap = retriever.getFrameAtTime(0);
-            } catch (Exception ignored) {
-            } finally {
-                try {
-                    if (retriever != null) retriever.release();
-                } catch (Exception ignored) {
-                }
-            }
-        }
-
-        if (bitmap == null) return null;
-        ByteArrayOutputStream stream = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, stream);
-        bitmap.recycle();
-        return stream.toByteArray();
+    private LinearLayout strip(){
+        HorizontalScrollView scroller=new HorizontalScrollView(this);scroller.setHorizontalScrollBarEnabled(false);
+        LinearLayout line=line(true);scroller.addView(line,-2,-2);home.addView(scroller,-1,-2);return line;
     }
-
+    private LinearLayout.LayoutParams box(int w,int h){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(w,h);
+        int margin=dp(5);p.setMargins(margin,margin,margin,margin);return p;
+    }
+    private Bitmap decode(byte[] bytes,String path,int target){
+        BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+        if(bytes!=null)BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);else BitmapFactory.decodeFile(path,o);
+        if(o.outWidth<=0||o.outHeight<=0)return null;
+        o.inSampleSize=1;
+        while(o.outWidth/o.inSampleSize>target*1.5||o.outHeight/o.inSampleSize>target)o.inSampleSize*=2;
+        o.inJustDecodeBounds=false;
+        return bytes!=null?BitmapFactory.decodeByteArray(bytes,0,bytes.length,o):BitmapFactory.decodeFile(path,o);
+    }
+    private void art(ImageView v,String pkg,int token){
+        if(token!=generation||!foreground||v.getTag()!=null)return;
+        v.setTag(pkg);
+        Bitmap hit=cache.get(pkg);if(hit!=null){v.setImageBitmap(hit);return;}
+        images.execute(()->{
+            if(generation!=token)return;
+            try{
+                PackageManager pm=getPackageManager();
+                String path=setting("custom_banner_"+pkg);
+                Bitmap b=path.isEmpty()?null:decode(null,path,360);
+                if(b==null){
+                    Intent i=pm.getLeanbackLaunchIntentForPackage(pkg);
+                    Drawable icon=i==null?null:pm.getActivityBanner(i);
+                    if(icon==null)icon=pm.getApplicationBanner(pkg);
+                    if(icon==null)icon=pm.getApplicationIcon(pkg);
+                    int h=144,w=Math.max(1,Math.min(320,h*Math.max(1,icon.getIntrinsicWidth())/Math.max(1,icon.getIntrinsicHeight())));
+                    b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+                    icon.setBounds(0,0,w,h);icon.draw(new Canvas(b));
+                }
+                Bitmap result=b;cache.put(pkg,result);
+                ui.post(()->{if(generation==token)v.setImageBitmap(result);});
+            }catch(Exception ignored){/* The label remains usable. */}
+        });
+    }
+    private void stopVideo(){
+        if(video!=null){VideoView old=video;video=null;old.stopPlayback();root.removeView(old);}
+        poster.setVisibility(View.VISIBLE);
+    }
+    private void play(String uri){
+        if(video!=null&&uri.equals(activeUri))return;
+        stopVideo();activeUri=uri;
+        Uri source=Uri.parse(uri);
+        if(!Arrays.asList("content","https","http","file").contains(source.getScheme()))return;
+        VideoView v=new VideoView(this);video=v;
+        if(Build.VERSION.SDK_INT>=26)v.setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE);
+        root.addView(v,0,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        v.setOnPreparedListener(player->{
+            if(video!=v||!foreground)return;
+            player.setLooping(true);player.setVolume(0,0);v.start();
+        });
+        v.setOnInfoListener((p,what,extra)->{
+            if(video==v&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)poster.setVisibility(View.INVISIBLE);
+            return false;
+        });
+        v.setOnErrorListener((p,what,extra)->{if(video==v)stopVideo();return true;});
+        v.setVideoURI(source);
+    }
+    private void wallpaper(boolean force){
+        if(!foreground)return;
+        ui.removeCallbacks(poll);
+        if(busy){pending=true;return;}
+        busy=true;int id=++revision;
+        String uuid=setting("wallpaper_provider_uuid");
+        String suffix="";
+        if(flag("time_based_wallpaper_enabled",false)){
+            int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            int start=legacy.getInt("flutter.time_based_day_start_hour",6);
+            int end=legacy.getInt("flutter.time_based_night_start_hour",18);
+            boolean day=start<=end?hour>=start&&hour<end:hour>=start||hour<end;
+            suffix=day?"_day":"_night";
+        }
+        String base="wallpaper"+suffix;
+        File still=new File(docs,uuid.isEmpty()?base:"wallpaper_plugin");
+        File movie=new File(docs,base+"_video");
+        int target=Math.min(width,1920);
+        walls.execute(()->{
+            Bitmap bitmap=null;String uri=null;
+            try{
+                if(uuid.isEmpty()){
+                    if(movie.isFile())uri=Uri.fromFile(movie).toString();
+                    if(!still.exists())stillFallback(id,target);
+                    else bitmap=decode(null,still.getPath(),target);
+                }else{
+                    File saved=new File(getFilesDir(),"native-"+Integer.toHexString(uuid.hashCode())+".jpg");
+                    File cached=saved.isFile()?saved:still;
+                    if(cached.isFile()){
+                        Bitmap previous=decode(null,cached.getPath(),target);
+                        ui.post(()->{if(id==revision&&foreground&&previous!=null)poster.setImageBitmap(previous);});
+                    }
+                    if(force||!cached.exists()){
+                        Map<String,Object> result=getPluginWallpaper(uuid);
+                        if("video".equals(result.get("type"))){
+                            String value=(String)result.get("uri");
+                            if(value!=null&&!value.startsWith("file:"))uri=value;
+                        }
+                        if(result.get("bytes") instanceof byte[] bytes){
+                            bitmap=decode(bytes,null,target);
+                            if(bitmap!=null){
+                                File tmp=new File(saved.getPath()+".tmp");
+                                try(FileOutputStream out=new FileOutputStream(tmp)){out.write(bytes);}
+                                if(!tmp.renameTo(saved))tmp.delete();
+                            }
+                        }
+                        if(bitmap!=null||uri!=null)prefs.edit().putLong("lastFetch",System.currentTimeMillis()).apply();
+                    }else if(activeUri!=null&&!activeUri.startsWith("file:"))uri=activeUri;
+                }
+            }catch(Exception e){Log.w("PowerLauncher","Wallpaper unavailable",e);}
+            Bitmap result=bitmap;String source=uri;
+            ui.post(()->{
+                busy=false;if(!foreground)return;
+                if(id==revision){
+                    if(result!=null){stopVideo();activeUri=null;poster.setImageBitmap(result);}
+                    if(source!=null)play(source);
+                }
+                if(pending){pending=false;wallpaper(true);}
+                else if(!uuid.isEmpty()||flag("time_based_wallpaper_enabled",false))ui.postDelayed(poll,1800000);
+            });
+        });
+    }
+    private void stillFallback(int id,int target){
+        Bitmap b=decode(null,new File(docs,"wallpaper").getPath(),target);
+        ui.post(()->{if(id==revision&&foreground&&b!=null)poster.setImageBitmap(b);});
+    }
 }
