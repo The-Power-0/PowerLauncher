@@ -18,7 +18,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
       - run: python3 native/test_home.py
       - name: Build native debug APK
         run: gradle -p android :app:assembleDebug --no-daemon
