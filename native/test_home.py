@@ -100,6 +100,27 @@ class NativeHome(unittest.TestCase):
         self.assertIn("invalidatedFlight.remove(key)",art)
         self.assertIn("stale.contains(s.key())",art)
         self.assertIn("if(!show)for(String key:flight)",art)
+    def test_wallpaper_idle_policy_and_lifecycle(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"HomeIdlePolicy.java"),"native/HomeIdlePolicyTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.HomeIdlePolicyTest"],check=True)
+        enter=src.split("private void enterWallpaperOnly(){",1)[1].split("private void exitWallpaperOnly(){",1)[0]
+        leave=src.split("private void exitWallpaperOnly(){",1)[1].split("@Override public void onWindowFocusChanged",1)[0]
+        self.assertIn("scroll.setVisibility(View.INVISIBLE)",enter)
+        self.assertIn("shade.setVisibility(View.INVISIBLE)",enter)
+        self.assertIn("FOCUS_BLOCK_DESCENDANTS",enter)
+        self.assertIn("scroll.setVisibility(View.VISIBLE)",leave)
+        self.assertIn("focusViews.get(wallpaperFocus)",leave)
+        self.assertIn("!wallpaperOnly&&flag",src)
+        for method in (enter,leave):
+            self.assertNotIn("stopVideo()",method)
+            self.assertNotIn("wallpaper(",method)
+            self.assertNotIn("setContentView(",method)
+        self.assertIn("ui.removeCallbacks(wallpaperIdle)",src.split("protected void onPause()",1)[1].split("protected void onDestroy()",1)[0])
+        self.assertIn("else ui.removeCallbacks(wallpaperIdle)",src)
+        self.assertIn("number(\"wallpaper_idle_seconds\",30)",src)
+        self.assertIn("wallpaperWakeKeys.consume",src)
+        self.assertIn("HomeIdlePolicy.java",pathlib.Path("android/app/build.gradle").read_text())
 if __name__=="__main__": unittest.main()
 
 
