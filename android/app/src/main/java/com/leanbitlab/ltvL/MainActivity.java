@@ -453,7 +453,13 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private ImageView poster;
     private VideoView video;
     private File docs;
-    private boolean foreground, busy, pending;
+    private boolean foreground, busy, pending, dirty=true;
+    private final BroadcastReceiver packages=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent i){
+            cache.evictAll();dirty=true;
+            if(foreground)reload();
+        }
+    };
     private volatile int generation;
     private int revision, width, accent;
     private void visibleArt(View v){
@@ -536,6 +542,12 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         scroll.addView(home,-1,-2);body.addView(scroll,-1,-1);
         root.addView(body,-1,-1);setContentView(root);
         home.getViewTreeObserver().addOnScrollChangedListener(()->visibleArt(home));
+        IntentFilter changes=new IntentFilter();
+        changes.addAction(Intent.ACTION_PACKAGE_ADDED);
+        changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        changes.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        changes.addDataScheme("package");
+        registerReceiver(packages,changes);
         boolean online=flag("reddit_wallpaper_enabled",false)||flag("openverse_slideshow_enabled",false)||flag("unsplash_slideshow_enabled",false);
         if(prefs.getBoolean("classic",online))classic();
     }
@@ -549,13 +561,15 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         });
         boolean refresh=WallpaperRefreshReceiver.consumePending(this);
         wallpaper(refresh||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
-        reload();
+        if(dirty||home.getChildCount()==0||flag("show_watch_next_section",false))reload();
+        else visibleArt(home);
     }
     @Override protected void onPause(){
-        foreground=false;revision++;generation++;ui.removeCallbacks(poll);
+        foreground=false;revision++;ui.removeCallbacks(poll);
         WallpaperRefreshReceiver.setListener(null);stopVideo();super.onPause();
     }
     @Override protected void onDestroy(){
+        unregisterReceiver(packages);generation++;
         data.shutdownNow();images.shutdownNow();walls.shutdownNow();cache.evictAll();super.onDestroy();
     }
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=20)cache.evictAll();}
@@ -603,7 +617,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             if(key.equals("localPhoto")||key.equals("localVideo")){
                 edit.remove("album").putString("wallpaper_provider_uuid","").remove(key.equals("localPhoto")?"localVideo":"localPhoto");
             }
-            edit.apply();cache.evictAll();
+            edit.apply();dirty=true;cache.evictAll();
         }catch(SecurityException e){toast("This file provider cannot grant persistent access");}
     }
     private Bitmap contentBitmap(String uri,int target){
@@ -708,6 +722,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         Group(String i,String t){id=i;title=t;}
     }
     private void reload(){
+        dirty=true;
         int token=++generation;
         data.execute(()->{
             Map<String,String> names=new HashMap<>();
@@ -762,7 +777,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             List<Map<String,Object>> next=flag("show_watch_next_section",false)&&Build.VERSION.SDK_INT>=26?getWatchNextItems(12):Collections.emptyList();
             ui.post(()->{
                 if(!foreground||generation!=token)return;
-                String previous=focused;home.removeAllViews();labels.clear();labels.putAll(names);
+                dirty=false;String previous=focused;home.removeAllViews();labels.clear();labels.putAll(names);
                 if(!next.isEmpty()){
                     home.addView(text("Watch Next",16));
                     LinearLayout row=strip();
@@ -840,7 +855,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         return bytes!=null?BitmapFactory.decodeByteArray(bytes,0,bytes.length,o):BitmapFactory.decodeFile(path,o);
     }
     private void art(ImageView v,String pkg,int token){
-        if(token!=generation||!foreground||v.getTag()!=null)return;
+        if(token!=generation||!foreground||v.getTag()!=null||images.isShutdown())return;
         v.setTag(pkg);
         Bitmap hit=cache.get(pkg);if(hit!=null){v.setImageBitmap(hit);return;}
         images.execute(()->{
@@ -859,7 +874,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     icon.setBounds(0,0,w,h);icon.draw(new Canvas(b));
                 }
                 Bitmap result=b;cache.put(pkg,result);
-                ui.post(()->{if(generation==token)v.setImageBitmap(result);});
+                ui.post(()->{if(generation==token)v.setImageBitmap(result);else v.setTag(null);});
             }catch(Exception ignored){/* The label remains usable. */}
         });
     }
