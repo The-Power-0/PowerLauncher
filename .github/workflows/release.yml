@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Confirm release version
         run: |
-          grep -Fx 'version: 0.8.0-beta+800' pubspec.yaml
+          grep -Fx 'version: 0.9.0-beta+900' pubspec.yaml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,6 +28,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: python3 native/test_home.py
       - run: flutter test
       - name: Configure release signing
         env:
@@ -49,13 +50,13 @@ jobs:
           PY
       - name: Build release APKs
         run: |
-          flutter build apk --release --flavor github --dart-define=ENABLE_SELF_UPDATER=true --build-number=800 --build-name=0.8.0-beta
+          flutter build apk --release --flavor github --dart-define=ENABLE_SELF_UPDATER=true --build-number=900 --build-name=0.9.0-beta
           mkdir -p dist
           for abi in universal arm64-v8a armeabi-v7a; do
             src=$(find build/app/outputs -name "powerlauncher-$abi-release.apk" -print -quit)
             test -n "$src"
-            name="powerlauncher-0.8.0-beta-$abi.apk"
-            if [ "$abi" = universal ]; then name="powerlauncher-0.8.0-beta.apk"; fi
+            name="powerlauncher-0.9.0-beta-$abi.apk"
+            if [ "$abi" = universal ]; then name="powerlauncher-0.9.0-beta.apk"; fi
             cp "$src" "dist/$name"
           done
       - name: Remove signing material
@@ -69,13 +70,13 @@ jobs:
             "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/cert.txt"
             grep -Fi 'certificate SHA-256 digest: 5d9dbf5a348b705da766104e76189b59f8706a8688b01146bbda153b675b01f0' "$RUNNER_TEMP/cert.txt"
             "$bt/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.txt"
-            grep -F "package: name='com.power.powerlauncher' versionCode='800' versionName='0.8.0-beta'" "$RUNNER_TEMP/badging.txt"
+            grep -F "package: name='com.power.powerlauncher' versionCode='900' versionName='0.9.0-beta'" "$RUNNER_TEMP/badging.txt"
             grep -F "sdkVersion:" "$RUNNER_TEMP/badging.txt"
           done
           (cd dist && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: PowerLauncher-0.8.0-beta
+          name: PowerLauncher-0.9.0-beta
           path: dist/
           if-no-files-found: error
   publish:
@@ -87,7 +88,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: PowerLauncher-0.8.0-beta
+          name: PowerLauncher-0.9.0-beta
           path: dist
       - name: Publish beta and verified assets
         env:
@@ -95,8 +96,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd dist && sha256sum -c SHA256SUMS)
-          if gh release view v0.8.0-beta --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v0.9.0-beta --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite it."
             exit 1
           fi
-          gh release create v0.8.0-beta dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "PowerLauncher 0.8.0 Beta" --notes-file RELEASE_NOTES.md
+          gh release create v0.9.0-beta dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "PowerLauncher 0.9.0 Beta" --notes-file RELEASE_NOTES.md

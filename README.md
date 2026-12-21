@@ -6,7 +6,15 @@
 
 PowerLauncher is an independent Android TV and Fire TV launcher, part of the Power software family. It is based on [Arc Launcher 1.3.0](https://github.com/meddouribadis/arclauncher/releases/tag/1.3.0) and retains the upstream history, license, and performance-focused Flutter/Android architecture.
 
-## Features
+## Native Home beta
+
+PowerLauncher 0.9.0 Beta introduces an Android Views home screen with D-pad navigation, category and banner controls, Watch Next, a local slideshow and muted video backgrounds. PowerBackdrop keeps the same refresh command.
+
+Upgrade in place from 0.8.0. Keep your existing data. The native screen reads the old SQLite layout without rewriting it. Native pins and ordering are stored separately. Long-press a tile for editing. Open Settings → Classic mode to return to the Flutter interface. Press Menu in Classic to switch back.
+
+This is a staged migration. Advanced styling, online slideshows, network usage and the in-app updater remain in Classic. Existing online slideshows start in Classic by default. File selection depends on a system document picker. Video providers must supply a compatible URI. This release does not change the PowerBackdrop server or plugin. Fire TV hardware performance, migration and video stability still require device validation. Test on one secondary TV first.
+
+## Features across both modes
 
 - Customizable D-pad-friendly app grid, categories, focus indicators, accent colors, and status bar.
 - Watch Next carousel; clock and network usage widgets; OLED-friendly screensaver.
@@ -15,9 +23,9 @@ PowerLauncher is an independent Android TV and Fire TV launcher, part of the Pow
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
 - Corrected wallpaper provider discovery by explicitly retrieving service metadata (including older Fire OS/Android versions).
 
-## Installation — 0.8.0 Beta
+## Installation — 0.9.0 Beta
 
-Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.8.0-beta). The universal APK works for both supported ARM architectures; use the smaller ARM32 or ARM64 APK only if you have confirmed your device ABI. Install with `adb install -r powerlauncher-0.8.0-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.0-beta). The universal APK works for both supported ARM architectures; use the smaller ARM32 or ARM64 APK only if you have confirmed your device ABI. Install with `adb install -r powerlauncher-0.9.0-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
 
 ## PowerBackdrop and instant refresh
 

@@ -460,7 +460,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(v instanceof ImageView img && img.getTag(R.id.native_pkg) instanceof String pkg && img.getTag()==null && img.getGlobalVisibleRect(new Rect()))art(img,pkg,generation);
         if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++)visibleArt(group.getChildAt(i));
     }
-    private String focused, activeUri;
+    private String focused;
+    private volatile String activeUri;
     private final Runnable poll = () -> wallpaper(true);
     private final Map<String,String> labels = new HashMap<>();
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -513,7 +514,19 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         body.setPadding(dp(30),dp(15),dp(30),0);
         LinearLayout bar=line(true);
         bar.addView(text("PowerLauncher",20),new LinearLayout.LayoutParams(0,-2,1));
-        TextClock clock=new TextClock(this);clock.setTextSize(18);clock.setTextColor(Color.WHITE);
+        TextView network=text("",14);bar.addView(network);
+        if(flag("show_network_indicator_in_status_bar",true)){
+            try{
+                ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+                NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
+                network.setText(caps==null?"Offline":caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":"Connected");
+            }catch(RuntimeException ignored){}
+        }
+        TextClock clock=new TextClock(this);
+        String time=setting("time_format");
+        if(time.isEmpty())time=android.text.format.DateFormat.is24HourFormat(this)?"HH:mm":"h:mm a";
+        if(flag("show_date_in_status_bar",false))time="EEE, MMM d   "+time;
+        clock.setFormat12Hour(time);clock.setFormat24Hour(time);clock.setTextSize(18);clock.setTextColor(Color.WHITE);
         clock.setPadding(0,0,dp(22),0);bar.addView(clock);
         clock.setVisibility(flag("show_time_in_status_bar",true)?View.VISIBLE:View.GONE);
         TextView menu=text("Settings",15);interactive(menu,"menu",this::settings);bar.addView(menu);
@@ -523,7 +536,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         scroll.addView(home,-1,-2);body.addView(scroll,-1,-1);
         root.addView(body,-1,-1);setContentView(root);
         home.getViewTreeObserver().addOnScrollChangedListener(()->visibleArt(home));
-        if(prefs.getBoolean("classic",false))classic();
+        boolean online=flag("reddit_wallpaper_enabled",false)||flag("openverse_slideshow_enabled",false)||flag("unsplash_slideshow_enabled",false);
+        if(prefs.getBoolean("classic",online))classic();
     }
     private void classic(){
         startActivity(new Intent(this,ClassicActivity.class));finish();
@@ -551,8 +565,74 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(key==KeyEvent.KEYCODE_MENU){if(e.getRepeatCount()==0)settings();return true;}
         return super.onKeyDown(key,e);
     }
+    private int number(String key,int fallback){
+        Object value=legacy.getAll().get("flutter."+key);
+        return value instanceof Number n?n.intValue():fallback;
+    }
+    private void chooseImage(String key,boolean movie){
+        prefs.edit().putString("picker",key).apply();
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        if("album".equals(key))i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        i.setType(movie?"video/*":"image/*");
+        try{startActivityForResult(i,52);}catch(ActivityNotFoundException e){toast("Install a document picker or select PowerBackdrop");}
+    }
+    @Override protected void onActivityResult(int code,int result,Intent intent){
+        super.onActivityResult(code,result,intent);
+        if(code!=52||result!=RESULT_OK||intent==null )return;
+        String key=prefs.getString("picker","");
+        if(key.isEmpty())return;
+        if(key.equals("album")){
+            android.content.ClipData clip=intent.getClipData();
+            List<String> items=new ArrayList<>();
+            try{
+                for(int n=0;n<(clip==null?1:Math.min(50,clip.getItemCount()));n++){
+                    Uri u=clip==null?intent.getData():clip.getItemAt(n).getUri();
+                    if(u==null||!"content".equals(u.getScheme()))continue;
+                    getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    items.add(u.toString());
+                }
+                if(!items.isEmpty())prefs.edit().remove("picker").remove("localVideo").remove("localPhoto").putString("wallpaper_provider_uuid","").putString("album",android.text.TextUtils.join("\n",items)).apply();
+            }catch(SecurityException e){toast("Slideshow access denied");}
+            return;
+        }
+        Uri uri=intent.getData();if(uri==null)return;
+        if(!"content".equals(uri.getScheme()))return;
+        try{
+            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            var edit=prefs.edit().putString(key,uri.toString()).remove("picker");
+            if(key.equals("localPhoto")||key.equals("localVideo")){
+                edit.remove("album").putString("wallpaper_provider_uuid","").remove(key.equals("localPhoto")?"localVideo":"localPhoto");
+            }
+            edit.apply();cache.evictAll();
+        }catch(SecurityException e){toast("This file provider cannot grant persistent access");}
+    }
+    private Bitmap contentBitmap(String uri,int target){
+        byte[] bytes=loadContentUriImage(uri);
+        return bytes.length==0?null:decode(bytes,null,target);
+    }
+    private void category(String pkg){
+        ArrayList<String> titles=new ArrayList<>(prefs.getStringSet("groups",Collections.emptySet()));
+        Collections.sort(titles);titles.add("Create category…");
+        new AlertDialog.Builder(this).setTitle("Add or remove from category").setItems(titles.toArray(new String[0]),(d,n)->{
+            if(n<titles.size()-1){toggleGroup(titles.get(n),pkg);return;}
+            EditText input=new EditText(this);input.setSingleLine();
+            new AlertDialog.Builder(this).setTitle("Category name").setView(input)
+                .setPositiveButton("Create",(dialog,k)->{
+                    String name=input.getText().toString().trim();
+                    if(!name.isEmpty()&&name.length()<=48)toggleGroup(name,pkg);
+                }).setNegativeButton("Cancel",null).show();
+        }).show();
+    }
+    private void toggleGroup(String name,String pkg){
+        Set<String> groups=new HashSet<>(prefs.getStringSet("groups",Collections.emptySet()));
+        String key="group."+name;
+        Set<String> members=new HashSet<>(prefs.getStringSet(key,Collections.emptySet()));
+        if(!members.remove(pkg))members.add(pkg);
+        if(members.isEmpty())groups.remove(name);else groups.add(name);
+        prefs.edit().putStringSet("groups",groups).putStringSet(key,members).apply();reload();
+    }
     private void settings(){
-        String[] options={"Wallpaper source","Refresh wallpaper","Columns","Watch Next","Focus animation","System settings","Classic mode · Menu to return"};
+        String[] options={"Wallpaper source","Refresh wallpaper","Columns","Watch Next","Focus animation","System settings","Classic mode · Menu to return","Choose wallpaper image","Choose looping video","Show or hide category titles","Screensaver settings","Choose slideshow images · 10 minutes"};
         new AlertDialog.Builder(this).setTitle("PowerLauncher   0.9.0 Beta").setItems(options,(d,i)->{
             switch(i){
                 case 0 -> sources();
@@ -568,6 +648,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                 }
                 case 4 -> {boolean on=!flag("app_highlight_animation_enabled",true);prefs.edit().putBoolean("app_highlight_animation_enabled",on).apply();toast(on?"Animation on":"Animation off");}
                 case 5 -> open(new Intent(Settings.ACTION_SETTINGS));
+                case 7 -> chooseImage("localPhoto",false);
+                case 8 -> chooseImage("localVideo",true);
+                case 9 -> {prefs.edit().putBoolean("show_category_titles",!flag("show_category_titles",true)).apply();reload();}
+                case 11 -> chooseImage("album",false);
+                case 10 -> open(new Intent("android.settings.DREAM_SETTINGS"));
                 case 6 -> {prefs.edit().putBoolean("classic",true).apply();classic();}
             }
         }).show();
@@ -584,7 +669,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             var edit=prefs.edit();
             if(i==0)edit.remove("wallpaper_provider_uuid");
             else edit.putString("wallpaper_provider_uuid",i==1?"":(String)list.get(i-2).get("uuid"));
-            edit.apply();stopVideo();poster.setImageDrawable(null);wallpaper(true);
+            edit.remove("album").remove("localPhoto").remove("localVideo").apply();activeUri=null;stopVideo();poster.setImageDrawable(null);wallpaper(true);
         }).show();
     }
     private void launch(String pkg){
@@ -598,7 +683,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         String key="order."+group;
         Set<String> pins=new HashSet<>(prefs.getStringSet("pins",Collections.emptySet()));
         new AlertDialog.Builder(this).setTitle(labels.get(pkg)).setItems(new String[]{
-            pins.contains(pkg)?"Unpin":"Pin to top","Move earlier","Move later","App info","Restore category order"
+            pins.contains(pkg)?"Unpin":"Pin to top","Move earlier","Move later","App info","Restore category order","Categories","Choose banner","Restore banner"
         },(d,n)->{
             if(n==0){if(!pins.remove(pkg))pins.add(pkg);prefs.edit().putStringSet("pins",pins).apply();}
             if(n==1||n==2){
@@ -608,6 +693,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                 prefs.edit().putString(key,android.text.TextUtils.join(",",copy)).apply();
             }
             if(n==3){open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));return;}
+            if(n==5){category(pkg);return;}
+            if(n==6){chooseImage("custom_banner_"+pkg,false);return;}
+            if(n==7){prefs.edit().remove("custom_banner_"+pkg).apply();cache.remove(pkg);}
             if(n==4)prefs.edit().remove(key).apply();
             reload();
         }).show();
@@ -659,6 +747,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             if(!groups.contains(all))groups.add(all);
             List<String> extras=new ArrayList<>(remaining);
             extras.sort(Comparator.comparing(names::get,String.CASE_INSENSITIVE_ORDER));all.apps.addAll(extras);
+                        for(String title:new TreeSet<>(prefs.getStringSet("groups",Collections.emptySet()))){
+                Group custom=new Group("group."+title,title);
+                for(String p:prefs.getStringSet(custom.id,Collections.emptySet()))if(names.containsKey(p))custom.apps.add(p);
+                groups.add(0,custom);
+            }
             Group pins=new Group("pins","Pinned");pins.horizontal=true;
             for(String pkg:prefs.getStringSet("pins",Collections.emptySet()))if(names.containsKey(pkg))pins.apps.add(pkg);
             groups.add(0,pins);
@@ -676,7 +769,19 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     for(var item:next){
                         String pkg=(String)item.get("packageName");
                         if(pkg==null||pkg.equals(getPackageName()))continue;
-                        TextView v=text((String)item.get("title"),15);
+                        LinearLayout v=line(false);
+                        ImageView art=new ImageView(this);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        v.addView(art,-1,dp(83));v.addView(text((String)item.get("title"),14),-1,-2);
+                        String path=(String)item.get("posterUri");
+                        if(path!=null)images.execute(()->{
+                            if(generation!=token)return;
+                            Bitmap b=cache.get(path);
+                            if(b==null){
+                                if(path.startsWith("content://"))b=contentBitmap(path,360);
+                                else if(path.startsWith("https://"))b=decode(downloadImage(path),null,360);
+                            }
+                            if(b!=null){cache.put(path,b);Bitmap result=b;ui.post(()->{if(token==generation)art.setImageBitmap(result);});}
+                        });
                         interactive(v,"watch."+item.get("id"),()->{
                             String action=(String)item.get("intentUri");
                             if(action==null){launch(pkg);return;}
@@ -687,7 +792,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                                 if(play.resolveActivity(pm)==null)launch(pkg);else open(play);
                             }catch(Exception e){launch(pkg);}
                         });
-                        row.addView(v,box(dp(210),dp(55)));
+                        row.addView(v,box(dp(180),-2));
                     }
                 }
                 View first=null,restore=null;
@@ -743,7 +848,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             try{
                 PackageManager pm=getPackageManager();
                 String path=setting("custom_banner_"+pkg);
-                Bitmap b=path.isEmpty()?null:decode(null,path,360);
+                Bitmap b=path.isEmpty()?null:path.startsWith("content://")?contentBitmap(path,360):decode(null,path,360);
                 if(b==null){
                     Intent i=pm.getLeanbackLaunchIntentForPackage(pkg);
                     Drawable icon=i==null?null:pm.getActivityBanner(i);
@@ -784,14 +889,14 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void wallpaper(boolean force){
         if(!foreground)return;
         ui.removeCallbacks(poll);
-        if(busy){pending=true;return;}
+        if(busy){revision++;pending=true;return;}
         busy=true;int id=++revision;
         String uuid=setting("wallpaper_provider_uuid");
         String suffix="";
         if(flag("time_based_wallpaper_enabled",false)){
             int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            int start=legacy.getInt("flutter.time_based_day_start_hour",6);
-            int end=legacy.getInt("flutter.time_based_night_start_hour",18);
+            int start=number("time_based_day_start_hour",6);
+            int end=number("time_based_night_start_hour",18);
             boolean day=start<=end?hour>=start&&hour<end:hour>=start||hour<end;
             suffix=day?"_day":"_night";
         }
@@ -803,13 +908,21 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             Bitmap bitmap=null;String uri=null;
             try{
                 if(uuid.isEmpty()){
-                    if(movie.isFile())uri=Uri.fromFile(movie).toString();
-                    if(!still.exists())stillFallback(id,target);
-                    else bitmap=decode(null,still.getPath(),target);
+                    if(prefs.contains("album")){
+                        String[] uris=setting("album").split("\\n");
+                        int index=(int)((System.currentTimeMillis()/600000L)%uris.length);
+                        bitmap=contentBitmap(uris[index],target);
+                    }else if(prefs.contains("localVideo"))uri=setting("localVideo");
+                    else if(prefs.contains("localPhoto"))bitmap=contentBitmap(setting("localPhoto"),target);
+                    else {
+                        if(movie.isFile())uri=Uri.fromFile(movie).toString();
+                        if(!still.exists())stillFallback(id,target);
+                        else bitmap=decode(null,still.getPath(),target);
+                    }
                 }else{
                     File saved=new File(getFilesDir(),"native-"+Integer.toHexString(uuid.hashCode())+".jpg");
                     File cached=saved.isFile()?saved:still;
-                    if(cached.isFile()){
+                    if(cached.isFile()&&poster.getDrawable()==null){
                         Bitmap previous=decode(null,cached.getPath(),target);
                         ui.post(()->{if(id==revision&&foreground&&previous!=null)poster.setImageBitmap(previous);});
                     }
@@ -839,7 +952,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     if(source!=null)play(source);
                 }
                 if(pending){pending=false;wallpaper(true);}
-                else if(!uuid.isEmpty()||flag("time_based_wallpaper_enabled",false))ui.postDelayed(poll,1800000);
+                else if(!uuid.isEmpty())ui.postDelayed(poll,1800000);else if(prefs.contains("album"))ui.postDelayed(poll,600000-System.currentTimeMillis()%600000);else if(flag("time_based_wallpaper_enabled",false))ui.postDelayed(poll,3600000-System.currentTimeMillis()%3600000);
             });
         });
     }
