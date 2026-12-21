@@ -47,10 +47,6 @@ import android.media.tv.TvContract;
 import android.database.Cursor;
 import android.Manifest;
 
-import androidx.annotation.NonNull;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.FileProvider;
-import androidx.annotation.RequiresApi;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -255,8 +251,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if (checkWatchNextPermission()) {
             return;
         }
-        ActivityCompat.requestPermissions(
-                this,
+        requestPermissions(
                 new String[]{PERMISSION_READ_TV_LISTINGS},
                 REQUEST_CODE_READ_TV_LISTINGS);
     }
@@ -535,9 +530,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         prefs=getSharedPreferences("native_home",0);
         legacy=getSharedPreferences("FlutterSharedPreferences",0);
         docs=getDir("flutter",0);layout=new NativeLayout(this,prefs,docs);
-        // Reserve the original Classic fallback for the online sources not yet ported.
-        boolean online=flag("reddit_wallpaper_enabled",false)||flag("openverse_slideshow_enabled",false)||flag("unsplash_slideshow_enabled",false);
-        if(prefs.getBoolean("classic",online)){classic();return;}
+        // Previous native-mode preferences and legacy provider selection stay readable.
+        // Ignore any old request to start the retired Classic activity.
+        if(prefs.contains("classic"))prefs.edit().remove("classic").apply();
         appearance=new NativeAppearance(this,prefs,legacy);
         width=getResources().getDisplayMetrics().widthPixels;
         root=new FrameLayout(this);
@@ -639,7 +634,6 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         });
         ui.postDelayed(usagePoll,300000);
     }
-    private void classic(){startActivity(new Intent(this,ClassicActivity.class));finish();}
     @Override protected void onResume(){
         super.onResume();if(isFinishing()||root==null)return;
         foreground=true;artwork.active(true);updateStatus();
@@ -716,7 +710,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void settings(){
         showMenu("PowerLauncher Settings",new String[]{
             "Appearance & focus","Home layout & categories","Watch Next","Wallpaper & PowerBackdrop",
-            "Status bar & clock","Remote & screensaver","System settings","Classic mode (online sources / updater)","About"
+            "Status bar & clock","Remote & screensaver","System settings","About"
         },n->{switch(n){
             case 0->appearanceSettings();
             case 1->layoutSettings();
@@ -725,11 +719,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 4->statusSettings();
             case 5->remoteSettings();
             case 6->open(new Intent(Settings.ACTION_SETTINGS));
-            case 7->{prefs.edit().putBoolean("classic",true).apply();classic();}
-            case 8->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
-                "Native Home • 0.9.1 Beta\nAndroid Views, no live blur.\n" +
+            case 7->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
+                "Native Home • 0.9.2 Beta\nAndroid Views, no live blur.\n" +
                 "PowerBackdrop refresh and existing app layouts are retained.\n" +
-                "Online wallpapers and the updater remain in Classic.\nhttps://github.com/The-Power-0/PowerLauncher")
+                "Native Android app. Update through Home Assistant or GitHub.\nhttps://github.com/The-Power-0/PowerLauncher")
                 .setPositiveButton("Close",null).show();
         }});
     }
@@ -904,7 +897,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void removeGroup(NativeLayout.Group g){
         if(g.protectedAll){toast("All Apps is kept as a recovery section");return;}
-        new AlertDialog.Builder(this).setTitle("Remove "+g.title+" from Native Home?").setMessage("Installed apps and the Classic layout will be preserved.")
+        new AlertDialog.Builder(this).setTitle("Remove "+g.title+" from Native Home?").setMessage("Installed apps and imported layout data will be preserved.")
             .setPositiveButton("Remove",(d,i)->{prefs.edit().putBoolean("deleted."+g.id,true).apply();reload();}).setNegativeButton("Cancel",null).show();
     }
     private String[] sortedPackages(boolean hiddenOnly){
@@ -1222,7 +1215,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             "Choose local image","Choose local video","Choose slideshow images","Slideshow interval",
             checked("Time-based wallpaper",flag("time_based_wallpaper_enabled",false)),
             "Day hours / media","Night hours / media",checked("Play video wallpaper",flag("native_video_enabled",true)),
-            "Gradient fallback","Online sources (Classic)"
+            "Gradient fallback"
         },i->{switch(i){
             case 0->sources();
             case 1->configureProvider();
@@ -1239,7 +1232,6 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 10->toggle("","native_video_enabled",true,()->{if(!flag("native_video_enabled",true))stopVideo();wallpaper(true);});
             case 11->choose("Gradient fallback",new String[]{"Midnight","Aurora","Ember","Black"},number("native_gradient",0),
                 n->{prefs.edit().putInt("native_gradient",n).apply();backgroundGradient();});
-            case 12->{prefs.edit().putBoolean("classic",true).apply();classic();}
         }});
     }
     private void backgroundGradient(){
@@ -1249,7 +1241,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void timeWallpaper(boolean day){
         String part=day?"day":"night";
-        showMenu(day?"Day wallpaper":"Night wallpaper",new String[]{"Starting hour","Choose image","Choose video","Use Classic media"},i->{
+        showMenu(day?"Day wallpaper":"Night wallpaper",new String[]{"Starting hour","Choose image","Choose video","Use previously saved media"},i->{
             if(i==0){String[] hours=new String[24];for(int n=0;n<24;n++)hours[n]=String.format(Locale.ROOT,"%02d:00",n);
                 choose("Start hour",hours,number("time_based_"+part+"_start_hour",day?6:18),n->{
                     prefs.edit().putInt("time_based_"+part+"_start_hour",n).apply();wallpaper(false);
@@ -1261,7 +1253,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void sources(){
         List<Map<String,Serializable>> list=getWallpaperProviders();
-        List<String> names=new ArrayList<>();names.add("Use Classic selection");names.add("Local / gradient");
+        List<String> names=new ArrayList<>();names.add("Use previous provider selection");names.add("Local / gradient");
         int selected=0;String uuid=setting("wallpaper_provider_uuid");
         if(prefs.contains("wallpaper_provider_uuid")&&uuid.isEmpty())selected=1;
         for(var row:list){names.add(String.valueOf(row.get("name")));if(uuid.equals(row.get("uuid")))selected=names.size()-1;}
@@ -1450,3 +1442,4 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         }catch(IOException e){return false;}
     }
 }
+

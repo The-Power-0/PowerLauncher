@@ -4,28 +4,28 @@
 [![Build](https://github.com/The-Power-0/PowerLauncher/actions/workflows/build.yml/badge.svg)](https://github.com/The-Power-0/PowerLauncher/actions/workflows/build.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-PowerLauncher is an independent Android TV and Fire TV launcher, part of the Power software family. It is based on [Arc Launcher 1.3.0](https://github.com/meddouribadis/arclauncher/releases/tag/1.3.0) and retains the upstream history, license, and performance-focused Flutter/Android architecture.
+PowerLauncher is an independent Android TV and Fire TV launcher, part of the Power software family. It is based on [Arc Launcher 1.3.0](https://github.com/meddouribadis/arclauncher/releases/tag/1.3.0) and retains the upstream history, license, and performance-focused native Android architecture.
 
 ## Native Home beta
 
-PowerLauncher 0.9.1 Beta expands the Android Views home screen with cinematic, minimal and compact card styles, a static wallpaper scrim, branded header, focus accents and an optional Watch Next preview. Native Home now includes category/spacer management, a favorites dock, hidden apps, Watch Next filters, network/clock settings and wallpaper controls.
+PowerLauncher 0.9.2 Beta is the first standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The 0.9.1 visual presets and functionality remain, including the existing experimental video options. The additional video pipeline is deferred to 0.9.3.
 
-Upgrade in place from 0.9.0 or 0.8.0. Native Home reads the old SQLite layout without rewriting it. Native changes are stored separately; Classic edits are not automatically synchronized in both directions. Long-press a tile to edit it; press Menu or select Settings for appearance and layout options. Open Settings → Classic mode to use the Flutter interface. Press Menu in Classic to switch back.
+Upgrade in place from 0.9.1 or earlier PowerLauncher releases. Native settings, the previous provider selection, and the legacy SQLite layout are retained. The database is read-only and native layout changes remain separate. Third-party Arc Launcher settings are not automatically imported. Use Menu or Settings to customize Home.
 
-Native Home uses static drawables, short focus transitions, sampled images, a bounded artwork cache, separate app/poster workers and foreground-only wallpaper playback. No live blur or continuous decorative animation is used. Online slideshows and the in-app updater remain in Classic. File selection requires a document picker; video providers must supply a compatible URI. PowerBackdrop's existing refresh command is unchanged. Real-device performance, navigation and visual parity still require validation on Fire OS. See [native migration and tests](native/README.md).
+The signed release contains Android bytecode and resources with no native ABI libraries. It uses the same package, Home component and signing certificate as before. The ARM32, ARM64 and universal release filenames contain identical APK bytes for existing Home Assistant updater compatibility. Hardware validation is still required; test on a secondary TV first.
 
-## Features across both modes
+## Features
 
 - Customizable D-pad-friendly app grid, categories, focus indicators, accent colors, and status bar.
 - Watch Next carousel; clock and network usage widgets; OLED-friendly screensaver.
-- Static and video wallpapers, time-based backgrounds, slideshow services, and Projectivy-compatible wallpaper plugins.
+- Static and video wallpapers, time-based backgrounds, local slideshows, and Projectivy-compatible wallpaper plugins.
 - A separate package ID (`com.power.powerlauncher`) and GitHub update channel, so Arc Launcher can remain installed while you evaluate PowerLauncher.
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
 - Corrected wallpaper provider discovery by explicitly retrieving service metadata (including older Fire OS/Android versions).
 
-## Installation — 0.9.1 Beta
+## Installation — 0.9.2 Beta
 
-Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.1-beta). The universal APK works for both supported ARM architectures; use the smaller ARM32 or ARM64 APK only if you have confirmed your device ABI. Install with `adb install -r powerlauncher-0.9.1-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.2-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.2-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
 
 ## PowerBackdrop and instant refresh
 
@@ -40,15 +40,15 @@ The manifest requires the Android `DUMP` permission on the sender (normally avai
 
 ## Build from source
 
-Use Flutter 3.41.9 and JDK 17 with the Android SDK. The `github` flavor is the sideload build.
+Use JDK 17, Gradle 8.13 and the Android SDK (platform 36). The build is independent of Flutter.
 
 ```sh
-flutter pub get
-flutter test
-flutter build apk --debug --flavor github --dart-define=ENABLE_SELF_UPDATER=true
+python3 native/test_home.py
+gradle -p android :app:assembleDebug
+python3 native/verify_apk.py build/app/outputs/apk/debug/app-debug.apk
 ```
 
-The GitHub workflow validates the code and uploads a debug build artifact. A separate GitHub Actions release workflow tests, signs, verifies and publishes versioned beta APKs and SHA256 checksums. The in-app updater tracks stable releases; download beta updates from GitHub Releases. The upstream Play Store publishing automation is not used for this fork.
+CI compiles the native app, verifies that its APK has no Flutter classes, assets or native ABI libraries, and publishes signed beta packages with checksums. Update through Home Assistant or GitHub Releases. Legacy Flutter source is retained for reference and attribution, but is not part of the native build.
 
 ## Power ecosystem
 
@@ -61,4 +61,5 @@ The GitHub workflow validates the code and uploads a debug build artifact. A sep
 PowerLauncher is distributed under [GPL-3.0](LICENSE). It is a modified version of [Arc Launcher](https://github.com/meddouribadis/arclauncher) by Badis Meddouri, based on [LTvLauncher](https://github.com/LeanBitLab/LtvLauncher) and [FLauncher](https://gitlab.com/flauncher/flauncher) by Étienne Fesser. All upstream notices and source history are retained. The original authors and contributors are credited; this independent fork is not affiliated with or endorsed by the upstream projects, Google, or Amazon.
 
 Please consider supporting [Arc Launcher development](https://github.com/sponsors/meddouribadis).
+
 

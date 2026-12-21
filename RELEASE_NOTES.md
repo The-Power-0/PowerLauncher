@@ -1,14 +1,12 @@
-## PowerLauncher 0.9.1 Beta — Native Home refinement
+## PowerLauncher 0.9.2 Beta — Native-only milestone
 
-- New cinematic, minimal and compact appearance presets: rounded artwork, subtle static wallpaper dimming, branded status header, customizable accent/focus, and optional favorites dock.
-- Expanded D-pad settings for category creation, renaming, membership, sorting, row/grid layout, spacers and hidden apps.
-- Watch Next preview, episode information, progress when supplied by the provider, app filters and configurable item limit.
-- Native PowerBackdrop provider selection/configuration/refresh, local image and video selection, configurable slideshow interval, day/night options and optional video playback.
-- Native clock/date settings, connection status, optional usage statistics and system screensaver settings.
-- Visible-first image loading, sampled images, a 12 MiB artwork cache and isolated app and Watch Next image workers. Wall playback pauses when Home is not foreground.
+- Standalone Android Gradle build with no Flutter SDK, engine, Dart assets or Classic activity.
+- Keeps 0.9.1 native visuals, categories, app customization, Watch Next, clock and existing PowerBackdrop compatibility.
+- Existing native preferences and read-only legacy layout preserved; retired Classic selection is ignored.
+- Same application ID, home activity, signing key and ADB wallpaper refresh command.
+- Online wallpaper services and in-app updater intentionally removed. Use Home Assistant or GitHub.
+- No new video functionality in this release; the existing experimental playback is unchanged. Coordinated video delivery is planned for 0.9.3 and PowerBackdrop/PowerBackdrop Plugin 0.5.0 beta.
 
-Upgrade-compatible package and signing key; no PowerBackdrop update required. Classic remains available for online wallpapers and the updater. Native layout overlays do not write to the Classic database.
+The APK contains no architecture-specific libraries, so universal, ARMv7 and ARM64 downloads are byte-identical; filenames are retained for automatic update scripts.
 
-**Beta limitations:** no hardware measurements or visual validation on Fire TV have been performed for this build. Document picker, Watch Next access, usage stats and screen saver launch depend on the OS. Provider video compatibility depends on the media URI/codec. This is a staged migration, not a Flutter-free APK or full parity. Test on a secondary Stick Lite first.
-
-Use the universal APK unless the device ABI is known. All APKs are signed; SHA256SUMS is provided.
+**Experimental beta:** signed APK validation does not replace real Fire OS testing. Test on one secondary Fire Stick first. Keep Arc Launcher or the system launcher available. No hardware memory/startup benchmark has been measured for this release.

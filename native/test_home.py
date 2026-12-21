@@ -35,7 +35,8 @@ class NativeHome(unittest.TestCase):
         attr="{http://schemas.android.com/apk/res/android}"
         manifest=ET.parse(app/"AndroidManifest.xml")
         activity={a.get(attr+"name"):a for a in manifest.findall("application/activity")}
-        self.assertEqual(activity["com.omeda.arc.ClassicActivity"].get(attr+"exported"),"false")
+        self.assertNotIn("com.omeda.arc.ClassicActivity",activity)
+        self.assertNotIn("flutter",ET.tostring(manifest.getroot(),encoding="unicode").lower())
         main=activity["com.omeda.arc.MainActivity"]
         self.assertIn("android.intent.category.HOME",[x.get(attr+"name") for x in main.iter("category")])
         self.assertEqual(main.get(attr+"theme"),"@style/NativeHomeTheme")
@@ -60,5 +61,8 @@ class NativeHome(unittest.TestCase):
         self.assertIn("if(root!=null)stopVideo()",src)
         self.assertIn("removeCallbacks(poll)",src)
         self.assertIn("takePersistableUriPermission",src)
-        self.assertIn('new Intent(this,ClassicActivity.class)',src)
+        self.assertNotIn('ClassicActivity',src)
+        self.assertNotIn('dev.flutter',pathlib.Path('android/settings.gradle').read_text())
+        self.assertNotIn('dev.flutter',pathlib.Path('android/app/build.gradle').read_text())
 if __name__=="__main__": unittest.main()
+

@@ -451,10 +451,11 @@ public class ClockScreensaverService extends DreamService {
     }
     private String nativeClockPreference(SharedPreferences legacy, String key, String fallback) {
         SharedPreferences nativePrefs = getSharedPreferences("native_home", MODE_PRIVATE);
-        if (!nativePrefs.getBoolean("classic", false) && nativePrefs.contains(key)) {
+        if (nativePrefs.contains(key)) {
             return nativePrefs.getString(key, fallback);
         }
         return legacy.getString("flutter." + key, fallback);
     }
 }
+
 

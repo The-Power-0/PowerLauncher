@@ -9,7 +9,7 @@ import android.content.SharedPreferences;
 /**
  * One-way, sender-permission-protected command. The manifest requires
  * android.permission.DUMP. It accepts no URI, arguments, or other state changes.
- * When no Flutter activity exists, record one pending request without opening it.
+ * When no launcher activity exists, record one pending request without opening it.
  * All methods run on the Android main thread.
  */
 public final class WallpaperRefreshReceiver extends BroadcastReceiver {
@@ -38,3 +38,4 @@ public final class WallpaperRefreshReceiver extends BroadcastReceiver {
         if (callback != null) callback.run();
     }
 }
+

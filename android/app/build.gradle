@@ -18,7 +18,6 @@
 
 plugins {
     id "com.android.application"
-    id "dev.flutter.flutter-gradle-plugin"
     id "org.jetbrains.kotlin.android"
     id "org.jetbrains.kotlin.plugin.parcelize"
 }
@@ -31,30 +30,15 @@ if (localPropertiesFile.exists()) {
     }
 }
 
-def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
-if (flutterVersionCode == null) {
-    flutterVersionCode = '1'
-}
-
-def flutterVersionName = localProperties.getProperty('flutter.versionName')
-if (flutterVersionName == null) {
-    flutterVersionName = '1.0'
-}
-
-def secretProperties = new Properties()
-secretProperties.setProperty("signing_keystore_password", "${System.getenv('FLAUNCHER_KEYSTORE_PASSWORD')}")
-secretProperties.setProperty("signing_key_password", "${System.getenv('FLAUNCHER_SIGNING_KEY_PASSWORD')}")
-secretProperties.setProperty("signing_key_alias", "${System.getenv('FLAUNCHER_SIGNING_KEY_ALIAS')}")
-
 android {
-    flavorDimensions += "store"
-
-    productFlavors {
-        play {
-            dimension "store"
-        }
-        github {
-            dimension "store"
+    // Keep the legacy sources in Git history but compile only the native launcher and provider API.
+    sourceSets {
+        main {
+            java {
+                include '**/MainActivity.java', '**/NativeAppearance.java', '**/NativeArtwork.java',
+                        '**/NativeLayout.java', '**/ClockScreensaverService.java',
+                        '**/WallpaperRefreshReceiver.java', '**/wallpaperprovider/api/**'
+            }
         }
     }
 
@@ -68,10 +52,10 @@ android {
     defaultConfig {
         applicationId "com.power.powerlauncher"
         compileSdk 36
-        minSdkVersion flutter.minSdkVersion
+        minSdkVersion 24
         targetSdk 35
-        versionCode flutterVersionCode.toInteger()
-        versionName flutterVersionName
+        versionCode 902
+        versionName "0.9.2-beta"
     }
 
     signingConfigs {
@@ -112,22 +96,6 @@ android {
         }
     }
 
-    splits {
-        abi {
-            // https://stackoverflow.com/a/39950584/21037183
-            enable gradle.startParameter.taskNames.any {
-                it.startsWith("assemble") && it.endsWith("Release")
-            }
-            reset()
-            // CI publishes arm-only APKs; local release builds keep x86 for emulators.
-            def releaseAbis = System.getenv("CI") == "true"
-                ? ["arm64-v8a", "armeabi-v7a"]
-                : ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
-            include(*releaseAbis)
-            universalApk true
-        }
-    }
-
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -146,18 +114,9 @@ android {
 
     namespace 'com.omeda.arc'
 
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            def abi = output.getFilter(com.android.build.OutputFile.ABI)
-            if (abi != null) {
-                outputFileName = "powerlauncher-${abi}-${variant.buildType.name}.apk"
-            } else {
-                outputFileName = "powerlauncher-universal-${variant.buildType.name}.apk"
-            }
-        }
-    }
 }
 
-flutter {
-    source '../..'
+dependencies {
+    implementation "androidx.annotation:annotation:1.8.2"
+    implementation "androidx.core:core:1.13.1"
 }

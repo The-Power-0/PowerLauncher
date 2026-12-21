@@ -15,19 +15,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: subosito/flutter-action@v2
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          flutter-version: "3.41.9"
-          channel: stable
-          cache: true
-      - run: flutter pub get
+          gradle-version: '8.13'
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: python3 native/test_home.py
-      - run: flutter test
-      - name: Build debug APK
-        run: flutter build apk --debug --flavor github --dart-define=ENABLE_SELF_UPDATER=true
+      - name: Build native debug APK
+        run: gradle -p android :app:assembleDebug --no-daemon
+      - run: python3 native/verify_apk.py build/app/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: PowerLauncher-debug
-          path: build/app/outputs/flutter-apk/*.apk
+          path: build/app/outputs/apk/debug/*.apk
           if-no-files-found: error
-
