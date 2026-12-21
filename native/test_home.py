@@ -1,5 +1,5 @@
 """Schema-compatibility and static APK/architecture contracts (not device tests)."""
-import pathlib, re, sqlite3, unittest, xml.etree.ElementTree as ET
+import pathlib, re, sqlite3, subprocess, tempfile, unittest, xml.etree.ElementTree as ET
 app = pathlib.Path("android/app/src/main")
 java = app/"java/com/leanbitlab/ltvL"
 src = (java/"MainActivity.java").read_text()
@@ -71,6 +71,15 @@ class NativeHome(unittest.TestCase):
         self.assertIn('providerRetry<12',src)
         self.assertIn('player.setLooping(true);player.setVolume(0,0)',src)
         self.assertIn('MEDIA_INFO_VIDEO_RENDERING_START',src)
+    def test_video_watchdog_policy_and_lifecycle(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"VideoWatchdog.java"),"native/VideoWatchdogTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.VideoWatchdogTest"],check=True)
+        self.assertIn("current.getCurrentPosition()",src)
+        self.assertIn("videoWatchdog.tryRecovery()",src)
+        self.assertIn("ui.removeCallbacks(videoCheck);ui.removeCallbacks(videoStartup);ui.removeCallbacks(videoRetry)",src)
+        self.assertIn("retryVideoUri=source;",src)
+        self.assertIn("content://com.power.powerbackdrop.wallpapers/media/",src)
 if __name__=="__main__": unittest.main()
 
 

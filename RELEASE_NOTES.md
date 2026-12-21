@@ -1,9 +1,9 @@
-## PowerLauncher 0.9.3 Beta — Central video wallpapers
+## PowerLauncher 0.9.4 Beta — Video wallpaper recovery
 
-- Native playback of verified, locally cached PowerBackdrop video renditions and paired fallback posters.
-- Muted looping while Home is visible; release the playback surface on pause or critical memory pressure.
-- Background provider retrieval, bounded processing retries, playback preparation timeout and static poster fallback.
-- Explicit refresh, existing image wallpapers, native UI and other compatible providers preserved.
-- No Flutter, online wallpaper services, in-app updater or bundled transcoder. Same package, home activity and signing certificate.
+- Lightweight playback-position watchdog for locally cached PowerBackdrop video wallpapers; checks approximately every five seconds while Home is visible.
+- After three unchanged samples, or a decoder error/preparation timeout, release the old player and restart the identical cached URI. Normal looping backward jumps count as progress; staggered samples reduce short-loop alignment.
+- At most two consecutive automatic recovery attempts before static poster fallback. Stable playback, a new source or a fresh Home session renews the retry budget. No frame capture, network request, re-encoding or continuous background monitoring.
+- Existing PowerBackdrop 0.5.0 Beta integration/plugin, quality profiles, package ID and release signing remain unchanged.
+- Reported responsive playback at 1080p/60fps on Fire TV Stick 4K Plus and 720p/24fps on two Fire TV Stick Lites with 0.9.3. Watchdog policy is unit-tested; actual recovery on Fire OS remains to be verified. A decoder/compositor freeze with an advancing playback clock may not be detectable by this low-cost check.
 
-Pair with PowerBackdrop / PowerBackdrop Plugin 0.5.0 Beta. The server performs encoding, not the TV. ARMv7, ARM64 and universal release names retain identical architecture-independent APK bytes. This is an experimental beta; real Fire OS playback and performance tests are pending.
+Architecture-independent APKs retain the existing universal, ARMv7 and ARM64 release filenames. Upgrade in place.

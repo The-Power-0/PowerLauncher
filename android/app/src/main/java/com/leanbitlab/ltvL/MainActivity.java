@@ -642,9 +642,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     @Override protected void onResume(){
         super.onResume();if(isFinishing()||root==null)return;
-        foreground=true;artwork.active(true);updateStatus();
+        foreground=true;videoWatchdog.resetBudget();artwork.active(true);updateStatus();
         WallpaperRefreshReceiver.setListener(()->{
-            if(foreground&&WallpaperRefreshReceiver.consumePending(this)){providerRetry=0;wallpaper(true);}
+            if(foreground&&WallpaperRefreshReceiver.consumePending(this)){providerRetry=0;videoWatchdog.resetBudget();wallpaper(true);}
         });
         boolean refresh=WallpaperRefreshReceiver.consumePending(this);
         if(refresh)providerRetry=0;
@@ -659,7 +659,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         WallpaperRefreshReceiver.setListener(null);if(root!=null)stopVideo();super.onPause();
     }
     @Override protected void onDestroy(){
-        closed=true;generation++;watchGeneration++;
+        closed=true;generation++;watchGeneration++;if(root!=null)stopVideo();
         if(root!=null){unregisterReceiver(packages);unregisterReceiver(statusChanged);}
         if(artwork!=null)artwork.close();data.shutdownNow();walls.shutdownNow();watchWork.shutdownNow();
         super.onDestroy();
@@ -1323,8 +1323,46 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             edit.apply();wallKey="";activeUri=null;if(foreground){stopVideo();wallpaper(true);}
         }catch(SecurityException e){toast("This file provider cannot grant persistent access");}
     }
+    // One cheap position sample at a time, only for cached PowerBackdrop videos.
+    private final VideoWatchdog videoWatchdog=new VideoWatchdog();
+    private String retryVideoUri;
+    private final Runnable videoCheck=this::checkVideo;
+    private final Runnable videoStartup=()->{
+        VideoView current=video;
+        if(current!=null&&poster.getVisibility()==View.VISIBLE)recoverVideo(current,"preparation timeout");
+    };
+    private final Runnable videoRetry=()->{
+        String source=retryVideoUri;retryVideoUri=null;
+        if(foreground&&!closed&&video==null&&source!=null&&source.equals(activeUri))play(source);
+    };
+    private boolean cachedBackdrop(String uri){
+        return uri!=null&&uri.startsWith("content://com.power.powerbackdrop.wallpapers/media/");
+    }
+    private void checkVideo(){
+        VideoView current=video;
+        if(!foreground||closed||current==null||!cachedBackdrop(activeUri))return;
+        int position;
+        try{position=current.getCurrentPosition();}
+        catch(RuntimeException e){recoverVideo(current,"position unavailable");return;}
+        if(videoWatchdog.stalled(position)){
+            recoverVideo(current,"playback position stalled");
+        }else ui.postDelayed(videoCheck,videoWatchdog.nextDelay());
+    }
+    private void recoverVideo(VideoView failed,String reason){
+        if(video!=failed)return;
+        String source=activeUri;
+        boolean retry=foreground&&!closed&&cachedBackdrop(source)&&videoWatchdog.tryRecovery();
+        stopVideo();
+        if(retry){
+            Log.w("PowerLauncher","Restarting cached video wallpaper: "+reason);
+            retryVideoUri=source;
+            ui.postDelayed(videoRetry,750);
+        }else Log.w("PowerLauncher","Video wallpaper stopped: "+reason);
+    }
     private void stopVideo(){
-        if(video!=null){VideoView old=video;video=null;old.stopPlayback();root.removeView(old);}
+        ui.removeCallbacks(videoCheck);ui.removeCallbacks(videoStartup);ui.removeCallbacks(videoRetry);
+        retryVideoUri=null;
+        if(video!=null){VideoView old=video;video=null;try{old.stopPlayback();}catch(RuntimeException e){Log.w("PowerLauncher","Video release failed",e);}finally{root.removeView(old);}}
         poster.setVisibility(View.VISIBLE);
     }
     private void play(String uri){
@@ -1333,19 +1371,24 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         stopVideo();activeUri=uri;
         Uri source=Uri.parse(uri);
         if(!Arrays.asList("content","https","http","file").contains(source.getScheme()))return;
+        boolean monitored=cachedBackdrop(uri);
+        if(monitored)videoWatchdog.begin(uri);
         VideoView v=new VideoView(this);video=v;v.setFocusable(false);v.setClickable(false);
         if(Build.VERSION.SDK_INT>=26)v.setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE);
         root.addView(v,0,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         v.setOnPreparedListener(player->{
             if(video!=v||!foreground)return;
             player.setLooping(true);player.setVolume(0,0);v.start();
+            if(monitored){ui.removeCallbacks(videoCheck);ui.postDelayed(videoCheck,videoWatchdog.nextDelay());}
         });
         v.setOnInfoListener((p,what,extra)->{
-            if(video==v&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)poster.setVisibility(View.INVISIBLE);
+            if(video==v&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
+                poster.setVisibility(View.INVISIBLE);ui.removeCallbacks(videoStartup);
+            }
             return false;
         });
-        v.setOnErrorListener((p,what,extra)->{if(video==v)stopVideo();return true;});
-        ui.postDelayed(()->{if(video==v&&poster.getVisibility()==View.VISIBLE)stopVideo();},12000);
+        v.setOnErrorListener((p,what,extra)->{if(video==v)recoverVideo(v,"decoder error "+what+"/"+extra);return true;});
+        ui.postDelayed(videoStartup,12000);
         v.setVideoURI(source);v.setFocusable(false);v.setFocusableInTouchMode(false);
     }
     private void wallpaper(boolean force){
