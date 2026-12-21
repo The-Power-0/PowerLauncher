@@ -1,3 +1,11 @@
+# PowerLauncher 0.9.6 Beta
+
+- Add Wallpaper-only Home mode: press Back or leave Home idle for 30 seconds to hide launcher chrome and dimming while keeping configured status indicators.
+- Configurable inactivity timeout: Off, 10, 15, 30, 45, 60, 120 or 300 seconds; selectable Back button action.
+- Restore the previous selection on navigation, consuming the wake press, its repeats and release so it cannot launch an app unintentionally.
+- Keep static and video wallpaper surfaces, PowerBackdrop refreshes and video recovery intact. Cancel the idle timer when Home loses window focus or pauses.
+- Retain Dynamic App Artwork and the existing package, release signing and architecture-compatible updater filenames.
+
 # PowerLauncher 0.9.5 Beta
 
 - Dynamic App Artwork: follow the current enabled launcher component and detect alias, artwork-resource and APK-version changes when returning Home or receiving package events.

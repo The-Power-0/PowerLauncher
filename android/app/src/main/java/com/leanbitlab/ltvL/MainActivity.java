@@ -869,7 +869,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 5->remoteSettings();
             case 6->open(new Intent(Settings.ACTION_SETTINGS));
             case 7->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
-                "Native Home • 0.9.5 Beta\nAndroid Views, no live blur.\n" +
+                "Native Home • 0.9.6 Beta\nAndroid Views, no live blur.\n" +
                 "PowerBackdrop refresh and existing app layouts are retained.\n" +
                 "Native Android app. Update through Home Assistant or GitHub.\nhttps://github.com/The-Power-0/PowerLauncher")
                 .setPositiveButton("Close",null).show();
