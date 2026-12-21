@@ -19,6 +19,7 @@ The signed release contains Android bytecode and resources with no native ABI li
 - Customizable D-pad-friendly app grid, categories, focus indicators, accent colors, and status bar.
 - Dynamic App Artwork follows each app’s currently enabled launcher activity, including seasonal icons and banners, with custom-artwork overrides.
 - Watch Next carousel; clock and network usage widgets; OLED-friendly screensaver.
+- Wallpaper-only Home mode with manual Back activation and a configurable inactivity timeout (30 seconds by default).
 - Static and video wallpapers, time-based backgrounds, local slideshows, and Projectivy-compatible wallpaper plugins.
 - A separate package ID (`com.power.powerlauncher`) and GitHub update channel, so Arc Launcher can remain installed while you evaluate PowerLauncher.
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
@@ -27,6 +28,14 @@ The signed release contains Android bytecode and resources with no native ABI li
 ## Installation — 0.9.5 Beta
 
 Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.5-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.5-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+
+## Wallpaper-only Home mode
+
+Press **Back** on Home or leave the remote idle for 30 seconds to enjoy your wallpaper. The app grid, favorites, Watch Next, launcher branding, Settings button and wallpaper dimming are hidden, while enabled clock, date and network indicators remain visible. The wallpaper is not reloaded: static images, slideshows and native PowerBackdrop video loops continue normally, including scheduled refreshes and the video watchdog.
+
+Press a navigation button, Select, Back or Menu to restore the launcher at the previous focused item; the first press only wakes the interface. Home also restores the interface when delivered to PowerLauncher. Settings dialogs and other apps do not run the Home idle timer.
+
+Under **Settings → Remote & screensaver**, use **Wallpaper-only idle timeout** to select Off (manual only), 10, 15, 30 or 45 seconds, or 1, 2 or 5 minutes. **Back button behavior** offers Wallpaper-only mode, Return to top, or Start system screensaver. The previous explicit screensaver choice is retained; the old default Return to top becomes Wallpaper-only mode. This does not change Android's separate screensaver or sleep settings.
 
 ## Dynamic App Artwork
 
