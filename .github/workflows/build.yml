@@ -1,7 +1,7 @@
 name: PowerLauncher CI
 on:
   push:
-    branches: [main]
+    branches: [main, native-0.9.0]
   pull_request:
   workflow_dispatch:
 permissions:
