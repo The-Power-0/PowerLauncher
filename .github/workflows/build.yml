@@ -21,6 +21,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: python3 native/test_home.py
       - run: flutter test
       - name: Build debug APK
         run: flutter build apk --debug --flavor github --dart-define=ENABLE_SELF_UPDATER=true
@@ -29,3 +30,4 @@ jobs:
           name: PowerLauncher-debug
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
+

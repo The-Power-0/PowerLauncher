@@ -101,8 +101,8 @@ public class ClockScreensaverService extends DreamService {
     private void createCharacterViews() {
         // Get current time and date strings
         SharedPreferences prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE);
-        String timeFormatString = prefs.getString("flutter.time_format", "H:mm");
-        String dateFormatString = prefs.getString("flutter.date_format", "EEEE d");
+        String timeFormatString = nativeClockPreference(prefs, "time_format", "H:mm");
+        String dateFormatString = nativeClockPreference(prefs, "date_format", "EEEE d");
 
         SimpleDateFormat timeFormat = new SimpleDateFormat(timeFormatString, Locale.getDefault());
         SimpleDateFormat dateFormat = new SimpleDateFormat(dateFormatString, Locale.getDefault());
@@ -165,7 +165,7 @@ public class ClockScreensaverService extends DreamService {
 
     private TextView createCharView(String character, int fontSize) {
         SharedPreferences prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE);
-        String clockStyle = prefs.getString("flutter.screensaver_clock_style", "minimal");
+        String clockStyle = nativeClockPreference(prefs, "screensaver_clock_style", "minimal");
 
         TextView tv = new TextView(this);
         tv.setText(character);
@@ -285,8 +285,8 @@ public class ClockScreensaverService extends DreamService {
 
     private void updateTime() {
         SharedPreferences prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE);
-        String timeFormatString = prefs.getString("flutter.time_format", "H:mm");
-        String dateFormatString = prefs.getString("flutter.date_format", "EEEE d");
+        String timeFormatString = nativeClockPreference(prefs, "time_format", "H:mm");
+        String dateFormatString = nativeClockPreference(prefs, "date_format", "EEEE d");
 
         SimpleDateFormat timeFormat = new SimpleDateFormat(timeFormatString, Locale.getDefault());
         SimpleDateFormat dateFormat = new SimpleDateFormat(dateFormatString, Locale.getDefault());
@@ -449,4 +449,12 @@ public class ClockScreensaverService extends DreamService {
             handler.removeCallbacksAndMessages(null);
         }
     }
+    private String nativeClockPreference(SharedPreferences legacy, String key, String fallback) {
+        SharedPreferences nativePrefs = getSharedPreferences("native_home", MODE_PRIVATE);
+        if (!nativePrefs.getBoolean("classic", false) && nativePrefs.contains(key)) {
+            return nativePrefs.getString(key, fallback);
+        }
+        return legacy.getString("flutter." + key, fallback);
+    }
 }
+

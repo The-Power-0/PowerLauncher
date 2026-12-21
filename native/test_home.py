@@ -1,26 +1,34 @@
-"""Check the native Home reader against an isolated 0.8 layout and the APK contract."""
+"""Schema-compatibility and static APK/architecture contracts (not device tests)."""
 import pathlib, re, sqlite3, unittest, xml.etree.ElementTree as ET
 app = pathlib.Path("android/app/src/main")
-src = (app/"java/com/leanbitlab/ltvL/MainActivity.java").read_text()
+java = app/"java/com/leanbitlab/ltvL"
+src = (java/"MainActivity.java").read_text()
+layout = (java/"NativeLayout.java").read_text()
+art = (java/"NativeArtwork.java").read_text()
+style = (java/"NativeAppearance.java").read_text()
 class NativeHome(unittest.TestCase):
     def test_layout(self):
         db = sqlite3.connect(":memory:")
         db.executescript("""
         PRAGMA user_version=10;
-        CREATE TABLE apps(package_name TEXT PRIMARY KEY, hidden INTEGER);
-        CREATE TABLE categories(id INTEGER,name TEXT,columns_count INTEGER,type INTEGER,sort INTEGER,[order] INTEGER);
+        CREATE TABLE apps(package_name TEXT PRIMARY KEY, hidden INTEGER,last_launched_at INTEGER);
+        CREATE TABLE categories(id INTEGER,name TEXT,columns_count INTEGER,type INTEGER,sort INTEGER,row_height INTEGER,[order] INTEGER);
         CREATE TABLE apps_categories(app_package_name TEXT,category_id INTEGER,[order] INTEGER);
-        INSERT INTO apps VALUES('a',0),('b',0),('hidden',1);
-        INSERT INTO categories VALUES(4,'TV',5,0,0,2),(9,'Favorites',4,1,0,1);
+        CREATE TABLE launcher_spacers(id INTEGER,height INTEGER,[order] INTEGER);
+        INSERT INTO apps VALUES('a',0,123),('b',0,NULL),('hidden',1,0);
+        INSERT INTO categories VALUES(4,'TV',5,0,0,120,2),(9,'Favorites',4,1,0,80,1);
         INSERT INTO apps_categories VALUES('a',4,1),('b',4,0);
+        INSERT INTO launcher_spacers VALUES(5,32,3);
         PRAGMA query_only=ON;
         """)
-        queries = re.findall(r'db.rawQuery\("([^"]+)"',src)
-        self.assertEqual(len(queries),3)
-        self.assertEqual(db.execute(queries[0]).fetchall(),[("hidden",)])
+        queries = re.findall(r'sql.rawQuery\("([^"]+)"',layout)
+        self.assertEqual(len(queries),4)
+        self.assertEqual(db.execute(queries[0]).fetchall(),[("a",0,123),("b",0,None),("hidden",1,0)])
         self.assertEqual([r[1] for r in db.execute(queries[1])],["Favorites","TV"])
         self.assertEqual(db.execute(queries[2],("4",)).fetchall(),[("b",),("a",)])
-        self.assertIn("SQLiteDatabase.OPEN_READONLY",src)
+        self.assertEqual(db.execute(queries[3]).fetchall(),[(5,32,3)])
+        self.assertIn("SQLiteDatabase.OPEN_READONLY",layout)
+        self.assertIn("all.protectedAll=true",layout)
         self.assertIn('getDir("flutter",0)',src)
         db.close()
     def test_components(self):
@@ -28,7 +36,9 @@ class NativeHome(unittest.TestCase):
         manifest=ET.parse(app/"AndroidManifest.xml")
         activity={a.get(attr+"name"):a for a in manifest.findall("application/activity")}
         self.assertEqual(activity["com.omeda.arc.ClassicActivity"].get(attr+"exported"),"false")
-        self.assertIn("android.intent.category.HOME",[x.get(attr+"name") for x in activity["com.omeda.arc.MainActivity"].iter("category")])
+        main=activity["com.omeda.arc.MainActivity"]
+        self.assertIn("android.intent.category.HOME",[x.get(attr+"name") for x in main.iter("category")])
+        self.assertEqual(main.get(attr+"theme"),"@style/NativeHomeTheme")
         receiver=manifest.find("application/receiver")
         self.assertEqual(receiver.get(attr+"permission"),"android.permission.DUMP")
         self.assertIn("extends Activity",src)
@@ -36,4 +46,19 @@ class NativeHome(unittest.TestCase):
         self.assertIn("WallpaperRefreshReceiver.consumePending",src)
         self.assertIn("PackageManager.GET_META_DATA",src)
         self.assertIn("old.stopPlayback()",src)
+    def test_bounded_artwork(self):
+        self.assertIn("12*1024*1024",art)
+        self.assertIn("networkCount>=1:localCount>=2",art)
+        self.assertIn("getGlobalVisibleRect",art)
+        self.assertIn("postOnAnimation",art)
+        self.assertIn("setDuration(105)",style)
+        self.assertNotIn("RenderEffect",style)
+    def test_compatibility_and_lifecycle(self):
+        self.assertIn("queryWatch(projection,sortOrder)",src)
+        self.assertIn("COLUMN_LAST_PLAYBACK_POSITION_MILLIS",src)
+        self.assertIn('if(!foreground||!flag("native_video_enabled",true)',src)
+        self.assertIn("if(root!=null)stopVideo()",src)
+        self.assertIn("removeCallbacks(poll)",src)
+        self.assertIn("takePersistableUriPermission",src)
+        self.assertIn('new Intent(this,ClassicActivity.class)',src)
 if __name__=="__main__": unittest.main()

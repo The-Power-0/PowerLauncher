@@ -87,7 +87,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
-            android:theme="@style/LaunchTheme"
+            android:theme="@style/NativeHomeTheme"
             android:windowSoftInputMode="adjustResize">
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
@@ -143,3 +143,4 @@
         </provider>
     </application>
 </manifest>
+

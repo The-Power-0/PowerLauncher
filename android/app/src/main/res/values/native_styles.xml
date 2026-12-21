@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="NativeHomeTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D172B</item>
+        <item name="android:colorAccent">#59CBFF</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
