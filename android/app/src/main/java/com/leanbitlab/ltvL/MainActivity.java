@@ -462,7 +462,13 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private LinearLayout body,bar,home,watchArea,groupsArea;
     private ScrollView scroll;
     private TextClock clock,date;
-    private TextView network,usage,menu;
+    private TextView network,usage,menu,headerBrand;
+    private ImageView headerLogo;
+    private boolean wallpaperOnly, wakeTouch;
+    private String wallpaperFocus="";
+    private int previousDescendantFocusability;
+    private final HomeIdlePolicy.WakeKeys wallpaperWakeKeys=new HomeIdlePolicy.WakeKeys();
+    private final Runnable wallpaperIdle=()->{if(canEnterWallpaperOnly())enterWallpaperOnly();};
     private ImageView poster,heroImage;
     private TextView heroTitle,heroDetail,heroDescription;
     private VideoView video;
@@ -630,10 +636,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void createHeader(){
         bar.removeAllViews();
-        ImageView logo=new ImageView(this);logo.setImageResource(R.mipmap.ic_launcher);
+        ImageView logo=new ImageView(this);headerLogo=logo;logo.setImageResource(R.mipmap.ic_launcher);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         bar.addView(logo,dp(38),dp(35));
-        TextView brand=appearance.label("PowerLauncher",22,true);brand.setLetterSpacing(.005f);
+        TextView brand=appearance.label("PowerLauncher",22,true);headerBrand=brand;brand.setLetterSpacing(.005f);
         brand.setPadding(dp(6),0,0,0);
         bar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         network=text("",13);usage=text("",12);
@@ -660,7 +666,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void updateHeaderVisibility(){
         if(bar==null)return;
-        boolean hide=flag("hide_status_bar_in_grid",false)&&focused.startsWith("app.");
+        boolean hide=!wallpaperOnly&&flag("hide_status_bar_in_grid",false)&&focused.startsWith("app.");
         // Keep Settings reachable, even when the status area is hidden.
         network.setVisibility(!hide&&flag("show_network_indicator_in_status_bar",true)?View.VISIBLE:View.GONE);
         usage.setVisibility(!hide&&flag("show_wifi_widget_in_status_bar",false)?View.VISIBLE:View.GONE);
@@ -699,7 +705,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     @Override protected void onResume(){
         super.onResume();if(isFinishing()||root==null)return;
-        foreground=true;videoWatchdog.resetBudget();artwork.active(true);updateStatus();
+        foreground=true;exitWallpaperOnly();videoWatchdog.resetBudget();artwork.active(true);updateStatus();
+        scheduleWallpaperIdle();
         WallpaperRefreshReceiver.setListener(()->{
             if(foreground&&WallpaperRefreshReceiver.consumePending(this)){providerRetry=0;videoWatchdog.resetBudget();wallpaper(true);}
         });
@@ -712,13 +719,14 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     @Override protected void onPause(){
         foreground=false;revision++;
+        ui.removeCallbacks(wallpaperIdle);wallpaperWakeKeys.clear();wakeTouch=false;
         ui.removeCallbacks(poll);ui.removeCallbacks(watchPoll);ui.removeCallbacks(heroUpdate);ui.removeCallbacks(usagePoll);
         ui.removeCallbacks(appArtworkCheck);
         if(artwork!=null)artwork.active(false);
         WallpaperRefreshReceiver.setListener(null);if(root!=null)stopVideo();super.onPause();
     }
     @Override protected void onDestroy(){
-        closed=true;generation++;watchGeneration++;if(root!=null)stopVideo();
+        closed=true;ui.removeCallbacks(wallpaperIdle);generation++;watchGeneration++;if(root!=null)stopVideo();
         if(root!=null){unregisterReceiver(packages);unregisterReceiver(statusChanged);}
         if(launcherApps!=null)try{launcherApps.unregisterCallback(appChanges);}catch(RuntimeException ignored){}
         ui.removeCallbacks(appArtworkCheck);
@@ -726,8 +734,81 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         super.onDestroy();
     }
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=20&&artwork!=null)artwork.trim();if(root!=null&&level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)stopVideo();}
+    // Wallpaper-only mode changes only foreground chrome; the wallpaper surface stays attached.
+    private boolean canEnterWallpaperOnly(){
+        return HomeIdlePolicy.canArm(foreground&&!closed,hasWindowFocus(),wallpaperOnly,number("wallpaper_idle_seconds",30));
+    }
+    private void scheduleWallpaperIdle(){
+        ui.removeCallbacks(wallpaperIdle);
+        if(root!=null&&canEnterWallpaperOnly())
+            ui.postDelayed(wallpaperIdle,HomeIdlePolicy.delayMillis(number("wallpaper_idle_seconds",30)));
+    }
+    private void enterWallpaperOnly(){
+        if(wallpaperOnly||!foreground||closed||!hasWindowFocus()||body==null)return;
+        ui.removeCallbacks(wallpaperIdle);
+        wallpaperOnly=true;wallpaperFocus=focused;
+        previousDescendantFocusability=body.getDescendantFocusability();
+        body.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        body.setFocusableInTouchMode(true);body.requestFocus();
+        scroll.setVisibility(View.INVISIBLE);
+        headerLogo.setVisibility(View.INVISIBLE);headerBrand.setVisibility(View.INVISIBLE);
+        menu.setVisibility(View.GONE);shade.setVisibility(View.INVISIBLE);
+        updateHeaderVisibility();
+    }
+    private void exitWallpaperOnly(){
+        if(!wallpaperOnly)return;
+        wallpaperOnly=false;
+        scroll.setVisibility(View.VISIBLE);
+        headerLogo.setVisibility(View.VISIBLE);headerBrand.setVisibility(View.VISIBLE);
+        menu.setVisibility(View.VISIBLE);shade.setVisibility(View.VISIBLE);
+        body.setDescendantFocusability(previousDescendantFocusability);
+        body.setFocusableInTouchMode(false);body.setFocusable(false);
+        View restore=focusViews.get(wallpaperFocus);
+        if(restore==null||!restore.isShown()||!restore.requestFocus())homeTop();
+        updateHeaderVisibility();artwork.request();
+        scheduleWallpaperIdle();
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus)scheduleWallpaperIdle();
+        else ui.removeCallbacks(wallpaperIdle);
+    }
+    private boolean wallpaperNavigationKey(int key){
+        return switch(key){
+            case KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER,KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BACK,KeyEvent.KEYCODE_HOME,KeyEvent.KEYCODE_MENU,
+                KeyEvent.KEYCODE_ESCAPE,KeyEvent.KEYCODE_TAB->true;
+            default->false;
+        };
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        int key=e.getKeyCode();
+        boolean down=e.getAction()==KeyEvent.ACTION_DOWN,up=e.getAction()==KeyEvent.ACTION_UP;
+        if(wallpaperWakeKeys.consume(key,down,up,e.getRepeatCount(),wallpaperOnly&&wallpaperNavigationKey(key))){
+            if(wallpaperOnly)exitWallpaperOnly();
+            scheduleWallpaperIdle();
+            return true;
+        }
+        if(down||up)scheduleWallpaperIdle();
+        return super.dispatchKeyEvent(e);
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+            wakeTouch=wallpaperOnly;
+            if(wakeTouch)exitWallpaperOnly();
+        }
+        if(wakeTouch){
+            if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)wakeTouch=false;
+            scheduleWallpaperIdle();return true;
+        }
+        scheduleWallpaperIdle();return super.dispatchTouchEvent(e);
+    }
     @Override public void onBackPressed(){
-        String action=value("back_button_action","");
+        if(wallpaperOnly){exitWallpaperOnly();return;}
+        String action=value("back_button_action","WALLPAPER");
+        if(action.isEmpty()||"WALLPAPER".equals(action)){enterWallpaperOnly();return;}
         if("CLOCK".equals(action)||"SCREENSAVER".equals(action)){
             try{startActivity(new Intent("android.intent.action.MAIN").setClassName("com.android.systemui","com.android.systemui.Somnambulator"));return;}
             catch(Exception ignored){toast("Screensaver is unavailable on this TV");}
@@ -742,7 +823,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(watchArea.getVisibility()==View.VISIBLE&&watchArea.requestFocus(View.FOCUS_FORWARD))return;
         if(!groupsArea.requestFocus(View.FOCUS_FORWARD))menu.requestFocus();
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);homeTop();scheduleArtworkCheck(0);}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(wallpaperOnly)exitWallpaperOnly();else homeTop();scheduleWallpaperIdle();scheduleArtworkCheck(0);}
     @Override public boolean onKeyDown(int key,KeyEvent e){
         if(key==KeyEvent.KEYCODE_MENU){if(e.getRepeatCount()==0)settings();return true;}
         return super.onKeyDown(key,e);
@@ -849,12 +930,16 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void remoteSettings(){
         showMenu("Remote & screensaver",new String[]{
-            checked("Remote key sound",flag("app_key_click_enabled",true)),"Back button behavior","Clock style","System screensaver settings"
+            checked("Remote key sound",flag("app_key_click_enabled",true)),"Back button behavior","Clock style","System screensaver settings",
+            "Wallpaper-only idle timeout · "+HomeIdlePolicy.label(number("wallpaper_idle_seconds",30))
         },n->{switch(n){
             case 0->toggle("","app_key_click_enabled",true,this::refreshAppearance);
-            case 1->{String[] v={"","SCREENSAVER"};choose("Back button",new String[]{"Return to top","Start system screensaver"},Arrays.asList(v).indexOf(value("back_button_action","")),i->prefs.edit().putString("back_button_action",v[i]).apply());}
+            case 1->{String[] v={"WALLPAPER","TOP","SCREENSAVER"};String current=value("back_button_action","WALLPAPER");
+                if(current.isEmpty())current="WALLPAPER";if("CLOCK".equals(current))current="SCREENSAVER";
+                choose("Back button",new String[]{"Wallpaper-only mode","Return to top","Start system screensaver"},Arrays.asList(v).indexOf(current),i->prefs.edit().putString("back_button_action",v[i]).apply());}
             case 2->{String[] v={"minimal","bold","retro","elegant","neon","pixel","digital"};choose("Clock style",new String[]{"Minimal","Bold","Retro","Elegant","Neon","Pixel","Digital"},Arrays.asList(v).indexOf(value("screensaver_clock_style","minimal")),i->prefs.edit().putString("screensaver_clock_style",v[i]).apply());}
             case 3->open(new Intent("android.settings.DREAM_SETTINGS"));
+            case 4->choose("Wallpaper-only idle timeout",HomeIdlePolicy.labels(),HomeIdlePolicy.selected(number("wallpaper_idle_seconds",30)),i->{prefs.edit().putInt("wallpaper_idle_seconds",HomeIdlePolicy.seconds(i)).apply();scheduleWallpaperIdle();});
         }});
     }
     private void watchSettings(){
