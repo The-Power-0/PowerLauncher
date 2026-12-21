@@ -68,9 +68,20 @@ class NativeHome(unittest.TestCase):
         self.assertIn('com.power.powerbackdrop".equals(provider.serviceInfo.packageName)',src)
         self.assertIn('service.getPreferences()',src)
         self.assertIn('result.put("bytes",loadContentUriImage(item.getUri()))',src)
-        self.assertIn('providerRetry<12',src)
+        self.assertIn('providerRetry<48',src)
         self.assertIn('player.setLooping(true);player.setVolume(0,0)',src)
         self.assertIn('MEDIA_INFO_VIDEO_RENDERING_START',src)
+    def test_hardware_player_and_performance_policy(self):
+        player=(java/"HardwareWallpaperPlayer.java").read_text()
+        for contract in ("hardwareAccelerated","new SurfaceView","setVideoSurfaceView","setFixedSize","setTrackTypeDisabled(C.TRACK_TYPE_AUDIO","VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF","REPEAT_MODE_ONE","renderedOutputBufferCount"):
+            self.assertIn(contract,player)
+        self.assertIn("playHardware(source);return;",src)
+        self.assertIn("recoverHardware(current,\"sustained low render throughput\",true)",src)
+        self.assertIn("providerFallback<2",src)
+        self.assertIn("reportPlayback",src)
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"PlaybackHealth.java"),"native/PlaybackHealthTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.PlaybackHealthTest"],check=True)
     def test_video_watchdog_policy_and_lifecycle(self):
         with tempfile.TemporaryDirectory() as out:
             subprocess.run(["javac","-d",out,str(java/"VideoWatchdog.java"),"native/VideoWatchdogTest.java"],check=True)

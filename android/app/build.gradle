@@ -38,7 +38,7 @@ android {
                 include 'com/leanbitlab/ltvL/MainActivity.java', 'com/leanbitlab/ltvL/NativeAppearance.java',
                         'com/leanbitlab/ltvL/NativeArtwork.java', 'com/leanbitlab/ltvL/NativeLayout.java',
                         'com/leanbitlab/ltvL/AppArtworkPolicy.java', 'com/leanbitlab/ltvL/NativeAppArtwork.java',
-                        'com/leanbitlab/ltvL/VideoWatchdog.java', 'com/leanbitlab/ltvL/HomeIdlePolicy.java',
+                        'com/leanbitlab/ltvL/PlaybackHealth.java', 'com/leanbitlab/ltvL/HardwareWallpaperPlayer.java', 'com/leanbitlab/ltvL/VideoWatchdog.java', 'com/leanbitlab/ltvL/HomeIdlePolicy.java',
                         'com/leanbitlab/ltvL/ClockScreensaverService.java', 'com/leanbitlab/ltvL/WallpaperRefreshReceiver.java',
                         '**/wallpaperprovider/api/**'
             }
@@ -57,8 +57,8 @@ android {
         compileSdk 36
         minSdkVersion 24
         targetSdk 35
-        versionCode 906
-        versionName "0.9.6-beta"
+        versionCode 907
+        versionName "0.9.7-beta"
     }
 
     signingConfigs {
@@ -122,5 +122,6 @@ android {
 dependencies {
     implementation "androidx.annotation:annotation:1.8.2"
     implementation "androidx.core:core:1.13.1"
+    implementation "androidx.media3:media3-exoplayer:1.5.1"
 }
 
