@@ -1,3 +1,10 @@
+# PowerLauncher 0.9.7 Beta
+
+- Dedicated hardware-only local PowerBackdrop player with direct video surface, HEVC support, bounded buffers, muted looping and no HDMI mode switching.
+- Observe rendered output, decoder errors, startup, two bounded throughput samples and fallback to lower video renditions before still art.
+- Longer processing retry window and sampled performance reporting in HA.
+- Retain wallpaper-only mode, existing provider compatibility, signing identity and updater filenames.
+
 # PowerLauncher 0.9.6 Beta
 
 - Add Wallpaper-only Home mode: press Back or leave Home idle for 30 seconds to hide launcher chrome and dimming while keeping configured status indicators.

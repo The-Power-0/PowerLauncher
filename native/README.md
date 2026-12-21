@@ -1,4 +1,4 @@
-# Native launcher 0.9.6 beta
+# Native launcher 0.9.7 beta
 
 The active Android build includes only the native launcher, screensaver, refresh receiver and vendored Projectivy provider API. Flutter-era files are retained as reference and legacy data remains readable. No Flutter SDK is needed to build. Online sources and in-app updates are deliberately out of scope.
 
@@ -27,3 +27,9 @@ Run python3 native/test_home.py for static and SQL schema checks; use native/ver
 - Wake with D-pad, Select, Back and Menu. The initial press and any hold repeats must not activate an app; the previous item should regain focus.
 - Open Settings or another app and wait longer than the timeout. The mode must not activate while Home is unfocused; returning Home starts a fresh timer.
 - Trigger a PowerBackdrop update while wallpaper-only is active; verify the updated wallpaper and existing recovery watchdog. Repeat on each Fire Stick and verify the independent system screensaver settings.
+
+## Hardware wallpaper verification
+- Install all three beta builds. Compare 720p24/1080p60 on Lite and 1080p60/4K60 on 4K Plus. Select a real 60 FPS source, allow processing, wait 60s on Home and inspect device metrics in HA.
+- Test 30 minutes looping, while navigating and in wallpaper-only mode, then launch PowerPlay and return. Check no HDMI mode change and no decoder when Home is paused.
+- Verify an older HA/plugin delivers AVC, no network retains the cached video, unsupported HEVC falls back, a changed assignment resets downgrades, and other providers/local videos still play.
+- Target under 1% dropped frames and responsive D-pad. Renderer counts are not physical display verification. Logcat: `adb logcat -d -s PowerLauncher PowerBackdrop`.

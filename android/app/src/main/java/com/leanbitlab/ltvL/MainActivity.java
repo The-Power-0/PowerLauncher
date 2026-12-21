@@ -171,7 +171,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
      * Videos stream by uri (never copied into memory); images come back as
      * bytes (content:// or https).
      */
-    private Map<String, Object> getPluginWallpaper(String uuid) {
+    private Map<String, Object> getPluginWallpaper(String uuid, int fallback) {
         ResolveInfo provider = findWallpaperProvider(uuid);
         if (provider == null || provider.serviceInfo == null) {
             return new HashMap<>();
@@ -200,11 +200,16 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             IWallpaperProviderService service = serviceFuture.get(10, TimeUnit.SECONDS);
             // WallpaperType.IMAGE / WallpaperType.VIDEO
             List<Wallpaper> usable = new ArrayList<>();
+            boolean powerBackdrop="com.power.powerbackdrop".equals(provider.serviceInfo.packageName);
+            if(powerBackdrop)try{service.setPreferences(new org.json.JSONObject().put("fallback",fallback).toString());}catch(Exception ignored){}
             List<Wallpaper> wallpapers=service.getWallpapers(Event.TimeElapsed.INSTANCE);
             Map<String, Object> result = new HashMap<>();
-            boolean powerBackdrop="com.power.powerbackdrop".equals(provider.serviceInfo.packageName);
             if(powerBackdrop){
-                try{result.put("pending",new org.json.JSONObject(service.getPreferences()).optBoolean("pending",false));}
+                try{
+                    org.json.JSONObject status=new org.json.JSONObject(service.getPreferences());
+                    result.put("pending",status.optBoolean("pending",false));
+                    result.put("fallback",status.optInt("fallback",0));
+                }
                 catch(Exception ignored){}
             }
             if(wallpapers==null)return result;
@@ -471,7 +476,12 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private final Runnable wallpaperIdle=()->{if(canEnterWallpaperOnly())enterWallpaperOnly();};
     private ImageView poster,heroImage;
     private TextView heroTitle,heroDetail,heroDescription;
-    private VideoView video;
+    private VideoView video; // Other plugin/local media retain the established path.
+    private HardwareWallpaperPlayer hardwareVideo;
+    private int providerFallback;
+    private String failedUri;
+    private final Runnable playbackSample=this::samplePlayback;
+    private int playbackSamples;
     private File docs;
     private boolean foreground,busy,pending,dirty=true,closed,watchBusy,watchPending;
     private int revision,generation,watchGeneration;
@@ -708,10 +718,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         foreground=true;exitWallpaperOnly();videoWatchdog.resetBudget();artwork.active(true);updateStatus();
         scheduleWallpaperIdle();
         WallpaperRefreshReceiver.setListener(()->{
-            if(foreground&&WallpaperRefreshReceiver.consumePending(this)){providerRetry=0;videoWatchdog.resetBudget();wallpaper(true);}
+            if(foreground&&WallpaperRefreshReceiver.consumePending(this)){providerRetry=0;providerFallback=0;failedUri=null;videoWatchdog.resetBudget();wallpaper(true);}
         });
         boolean refresh=WallpaperRefreshReceiver.consumePending(this);
-        if(refresh)providerRetry=0;
+        if(refresh){providerRetry=0;providerFallback=0;failedUri=null;}
         wallpaper(refresh||pending||providerPending||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
         if(dirty||snapshot==null){packageLayoutDirty=false;reload();}
         scheduleArtworkCheck(0);
@@ -786,6 +796,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int key=e.getKeyCode();
         boolean down=e.getAction()==KeyEvent.ACTION_DOWN,up=e.getAction()==KeyEvent.ACTION_UP;
+        if(down&&hardwareVideo!=null&&wallpaperNavigationKey(key))hardwareVideo.navigation(android.os.SystemClock.uptimeMillis()-e.getEventTime());
         if(wallpaperWakeKeys.consume(key,down,up,e.getRepeatCount(),wallpaperOnly&&wallpaperNavigationKey(key))){
             if(wallpaperOnly)exitWallpaperOnly();
             scheduleWallpaperIdle();
@@ -869,7 +880,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 5->remoteSettings();
             case 6->open(new Intent(Settings.ACTION_SETTINGS));
             case 7->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
-                "Native Home • 0.9.6 Beta\nAndroid Views, no live blur.\n" +
+                "Native Home • 0.9.7 Beta\nAndroid Views, no live blur.\n" +
                 "PowerBackdrop refresh and existing app layouts are retained.\n" +
                 "Native Android app. Update through Home Assistant or GitHub.\nhttps://github.com/The-Power-0/PowerLauncher")
                 .setPositiveButton("Close",null).show();
@@ -1481,19 +1492,31 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private String retryVideoUri;
     private final Runnable videoCheck=this::checkVideo;
     private final Runnable videoStartup=()->{
+        if(hardwareVideo!=null&&poster.getVisibility()==View.VISIBLE)recoverHardware(hardwareVideo,"first-frame timeout");
         VideoView current=video;
         if(current!=null&&poster.getVisibility()==View.VISIBLE)recoverVideo(current,"preparation timeout");
     };
     private final Runnable videoRetry=()->{
         String source=retryVideoUri;retryVideoUri=null;
-        if(foreground&&!closed&&video==null&&source!=null&&source.equals(activeUri))play(source);
+        if(foreground&&!closed&&video==null&&hardwareVideo==null&&source!=null&&source.equals(activeUri))play(source);
     };
     private boolean cachedBackdrop(String uri){
         return uri!=null&&uri.startsWith("content://com.power.powerbackdrop.wallpapers/media/");
     }
     private void checkVideo(){
+        if(!foreground||closed||!cachedBackdrop(activeUri))return;
+        HardwareWallpaperPlayer hardware=hardwareVideo;
+        if(hardware!=null){
+            // Decoder output, not just a clock that can keep running on a frozen frame.
+            int frames;
+            try{frames=hardware.renderedFrames();}
+            catch(RuntimeException e){recoverHardware(hardware,"decoder counters unavailable");return;}
+            if(videoWatchdog.stalled(frames))recoverHardware(hardware,"rendered frames stalled");
+            else ui.postDelayed(videoCheck,videoWatchdog.nextDelay());
+            return;
+        }
         VideoView current=video;
-        if(!foreground||closed||current==null||!cachedBackdrop(activeUri))return;
+        if(current==null)return;
         int position;
         try{position=current.getCurrentPosition();}
         catch(RuntimeException e){recoverVideo(current,"position unavailable");return;}
@@ -1512,20 +1535,97 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             ui.postDelayed(videoRetry,750);
         }else Log.w("PowerLauncher","Video wallpaper stopped: "+reason);
     }
+    private void samplePlayback(){
+        HardwareWallpaperPlayer current=hardwareVideo;
+        if(current==null||!foreground)return;
+        if(current.underperforming()){
+            recoverHardware(current,"sustained low render throughput",true);
+            return;
+        }
+        reportPlayback(current,"playing","");
+        if(++playbackSamples<2)ui.postDelayed(playbackSample,30000);
+    }
+
+    private void reportPlayback(HardwareWallpaperPlayer current,String state,String reason){
+        if(current==null||!cachedBackdrop(activeUri))return;
+        String revision=Uri.parse(activeUri).getLastPathSegment();
+        if(revision==null||!revision.matches("[a-f0-9]{64}"))return;
+        org.json.JSONObject snapshot=current.snapshot(revision,state,reason);
+        Log.i("PowerLauncher","Wallpaper playback: "+snapshot);
+        // No UI-thread Binder/network or memory sampling. Only one 30s sample
+        // and a terminal report. Older plugins simply ignore the call.
+        try{walls.execute(()->{
+            try{
+                snapshot.put("memory_kb",Math.max(0,android.os.Debug.getPss()));
+                Bundle extras=new Bundle();extras.putString("snapshot",snapshot.toString());
+                getContentResolver().call(Uri.parse("content://com.power.powerbackdrop.wallpapers"),"reportPlayback",null,extras);
+            }catch(Exception ignored){}
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){}
+    }
+
+    private void recoverHardware(HardwareWallpaperPlayer failed,String reason){recoverHardware(failed,reason,false);}
+    private void recoverHardware(HardwareWallpaperPlayer failed,String reason,boolean downgrade){
+        if(hardwareVideo!=failed)return;
+        String source=activeUri;
+        reportPlayback(failed,"failed",reason);
+        hardwareVideo=null;
+        try{failed.release();}catch(RuntimeException e){Log.w("PowerLauncher","Decoder release",e);}
+        stopVideo();
+        if(foreground&&!closed&&!downgrade&&videoWatchdog.tryRecovery()){
+            retryVideoUri=source;ui.postDelayed(videoRetry,750);
+        }else if(foreground&&!closed&&cachedBackdrop(source)){
+            failedUri=source;
+            Log.w("PowerLauncher","Wallpaper decoder exhausted retries: "+reason);
+            if(providerFallback<2){
+                providerFallback++;providerRetry=0;wallpaper(true);
+            }
+        }
+    }
+    private void playHardware(Uri source){
+        try{
+            hardwareVideo=new HardwareWallpaperPlayer(this,root,new HardwareWallpaperPlayer.Callbacks(){
+                public void firstFrame(){
+                    if(hardwareVideo==null||!foreground||!source.toString().equals(activeUri))return;
+                    poster.setVisibility(View.INVISIBLE);
+                    ui.removeCallbacks(videoStartup);
+                    ui.removeCallbacks(videoCheck);ui.postDelayed(videoCheck,videoWatchdog.nextDelay());
+                    playbackSamples=0;ui.removeCallbacks(playbackSample);ui.postDelayed(playbackSample,30000);
+                }
+                public void failure(String reason){
+                    if(hardwareVideo!=null&&source.toString().equals(activeUri))recoverHardware(hardwareVideo,reason);
+                }
+            });
+            ui.postDelayed(videoStartup,25000);
+            hardwareVideo.start(source);
+        }catch(RuntimeException e){
+            if(hardwareVideo!=null)recoverHardware(hardwareVideo,"player initialization failed");
+            else {
+                Log.w("PowerLauncher","Hardware player unavailable",e);
+                failedUri=source.toString();
+                if(providerFallback<2){providerFallback++;providerRetry=0;ui.post(()->wallpaper(true));}
+            }
+        }
+    }
     private void stopVideo(){
         ui.removeCallbacks(videoCheck);ui.removeCallbacks(videoStartup);ui.removeCallbacks(videoRetry);
-        retryVideoUri=null;
+        retryVideoUri=null;ui.removeCallbacks(playbackSample);
+        if(hardwareVideo!=null){
+            HardwareWallpaperPlayer old=hardwareVideo;hardwareVideo=null;
+            try{reportPlayback(old,"stopped","");}catch(RuntimeException ignored){}
+            try{old.release();}catch(RuntimeException e){Log.w("PowerLauncher","Hardware video release",e);}
+        }
         if(video!=null){VideoView old=video;video=null;try{old.stopPlayback();}catch(RuntimeException e){Log.w("PowerLauncher","Video release failed",e);}finally{root.removeView(old);}}
         poster.setVisibility(View.VISIBLE);
     }
     private void play(String uri){
         if(!foreground||!flag("native_video_enabled",true)||uri==null)return;
-        if(video!=null&&uri.equals(activeUri))return;
+        if((video!=null||hardwareVideo!=null)&&uri.equals(activeUri))return;
+        if(uri.equals(failedUri))return;
         stopVideo();activeUri=uri;
         Uri source=Uri.parse(uri);
         if(!Arrays.asList("content","https","http","file").contains(source.getScheme()))return;
         boolean monitored=cachedBackdrop(uri);
-        if(monitored)videoWatchdog.begin(uri);
+        if(monitored){videoWatchdog.begin(uri);playHardware(source);return;}
         VideoView v=new VideoView(this);video=v;v.setFocusable(false);v.setClickable(false);
         if(Build.VERSION.SDK_INT>=26)v.setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE);
         root.addView(v,0,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
@@ -1570,9 +1670,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         int target=Math.min(width,1920);
         boolean allowVideo=flag("native_video_enabled",true);
         // Cancel playback immediately when the selected source changes.
-        if(!same){stopVideo();activeUri=null;}
+        if(!same){stopVideo();activeUri=null;failedUri=null;providerFallback=0;}
+        int fallback=providerFallback;
         walls.execute(()->{
-            Bitmap bitmap=null;String uri=null;boolean success=false,waiting=false,confirmedStill=false;
+            Bitmap bitmap=null;String uri=null;boolean success=false,waiting=false,confirmedStill=false;int actualFallback=fallback;
             try{
                 if(uuid.isEmpty()){
                     if(same&&!force&&(hasPoster||previousUri!=null)){uri=previousUri;success=true;}
@@ -1591,7 +1692,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                         ui.post(()->{if(id==revision&&foreground&&previous!=null)poster.setImageBitmap(previous);});
                     }
                     if(force||!cached.exists()||!same){
-                        Map<String,Object> result=getPluginWallpaper(uuid);
+                        Map<String,Object> result=getPluginWallpaper(uuid,fallback);
+                        if(result.get("fallback") instanceof Number n)actualFallback=n.intValue();
                         waiting=Boolean.TRUE.equals(result.get("pending"));
                         if("video".equals(result.get("type"))&&result.get("uri") instanceof String source&&!source.startsWith("file:")){
                             uri=source;success=true;
@@ -1615,13 +1717,18 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     if(!success&&same&&previousUri!=null)uri=previousUri;
                 }
             }catch(Exception e){Log.w("PowerLauncher","Wallpaper unavailable",e);}
-            Bitmap result=bitmap;String source=uri;boolean ok=success, retry=waiting, stillOnly=confirmedStill;
+            Bitmap result=bitmap;String source=uri;boolean ok=success, retry=waiting, stillOnly=confirmedStill;int deliveredFallback=actualFallback;
             ui.post(()->{
                 busy=false;if(closed||!foreground){pending=true;return;}
                 if(id==revision){
                     if(stillOnly||(result!=null&&source==null)){stopVideo();activeUri=null;}
                     if(result!=null)poster.setImageBitmap(result);
-                    if(source!=null){if(allowVideo)play(source);else{stopVideo();activeUri=source;}}
+                    if(source!=null){
+                        // Keep the requested downgrade while HA processes it.
+                        // A new successful rendition can reset the effective tier.
+                        if(!retry&&!source.equals(failedUri)){providerFallback=deliveredFallback;failedUri=null;}
+                        if(allowVideo)play(source);else{stopVideo();activeUri=source;}
+                    }
                     providerPending=retry;
                     if(!retry)providerRetry=0;
                     if(ok){
@@ -1632,7 +1739,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     }
                 }
                 if(pending||id!=revision){pending=false;wallpaper(true);}
-                else if(!uuid.isEmpty()&&retry&&providerRetry<12){
+                else if(!uuid.isEmpty()&&retry&&providerRetry<48){
                     // Only while the selected provider is processing/downloading;
                     // finite backoff, cancelled on pause. No steady-state fast poll.
                     long delay=Math.min(30000L,5000L << Math.min(providerRetry,3));providerRetry++;
