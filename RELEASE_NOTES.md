@@ -1,12 +1,9 @@
-## PowerLauncher 0.9.2 Beta — Native-only milestone
+## PowerLauncher 0.9.3 Beta — Central video wallpapers
 
-- Standalone Android Gradle build with no Flutter SDK, engine, Dart assets or Classic activity.
-- Keeps 0.9.1 native visuals, categories, app customization, Watch Next, clock and existing PowerBackdrop compatibility.
-- Existing native preferences and read-only legacy layout preserved; retired Classic selection is ignored.
-- Same application ID, home activity, signing key and ADB wallpaper refresh command.
-- Online wallpaper services and in-app updater intentionally removed. Use Home Assistant or GitHub.
-- No new video functionality in this release; the existing experimental playback is unchanged. Coordinated video delivery is planned for 0.9.3 and PowerBackdrop/PowerBackdrop Plugin 0.5.0 beta.
+- Native playback of verified, locally cached PowerBackdrop video renditions and paired fallback posters.
+- Muted looping while Home is visible; release the playback surface on pause or critical memory pressure.
+- Background provider retrieval, bounded processing retries, playback preparation timeout and static poster fallback.
+- Explicit refresh, existing image wallpapers, native UI and other compatible providers preserved.
+- No Flutter, online wallpaper services, in-app updater or bundled transcoder. Same package, home activity and signing certificate.
 
-The APK contains no architecture-specific libraries, so universal, ARMv7 and ARM64 downloads are byte-identical; filenames are retained for automatic update scripts.
-
-**Experimental beta:** signed APK validation does not replace real Fire OS testing. Test on one secondary Fire Stick first. Keep Arc Launcher or the system launcher available. No hardware memory/startup benchmark has been measured for this release.
+Pair with PowerBackdrop / PowerBackdrop Plugin 0.5.0 Beta. The server performs encoding, not the TV. ARMv7, ARM64 and universal release names retain identical architecture-independent APK bytes. This is an experimental beta; real Fire OS playback and performance tests are pending.

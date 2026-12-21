@@ -201,27 +201,31 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             // WallpaperType.IMAGE / WallpaperType.VIDEO
             List<Wallpaper> usable = new ArrayList<>();
             List<Wallpaper> wallpapers=service.getWallpapers(Event.TimeElapsed.INSTANCE);
-            if(wallpapers==null)return new HashMap<>();
+            Map<String, Object> result = new HashMap<>();
+            boolean powerBackdrop="com.power.powerbackdrop".equals(provider.serviceInfo.packageName);
+            if(powerBackdrop){
+                try{result.put("pending",new org.json.JSONObject(service.getPreferences()).optBoolean("pending",false));}
+                catch(Exception ignored){}
+            }
+            if(wallpapers==null)return result;
             for (Wallpaper wallpaper : wallpapers) {
                 if (wallpaper != null && !wallpaper.getUri().isEmpty()
-                        && (wallpaper.getType() == 0 || wallpaper.getType() == 4)) {
-                    usable.add(wallpaper);
+                        && (wallpaper.getType() == 0 || wallpaper.getType() == 4)) usable.add(wallpaper);
+            }
+            if(usable.isEmpty())return result;
+            Wallpaper chosen=usable.get(new Random().nextInt(usable.size()));
+            // PowerBackdrop v2 supplies the assigned video followed by its static
+            // poster. Other providers retain the original random selection logic.
+            if(powerBackdrop)for(Wallpaper item:usable)if(item.getType()==4){chosen=item;break;}
+            if(chosen.getType()==4){
+                result.put("type","video");result.put("uri",chosen.getUri());
+                if(powerBackdrop)for(Wallpaper item:usable)if(item.getType()==0){
+                    result.put("bytes",loadContentUriImage(item.getUri()));break;
                 }
-            }
-            if (usable.isEmpty()) {
-                return new HashMap<>();
-            }
-            Wallpaper chosen = usable.get(new Random().nextInt(usable.size()));
-            Map<String, Object> result = new HashMap<>();
-            if (chosen.getType() == 4) {
-                // Video: hand the uri to the player, no download.
-                result.put("type", "video");
-                result.put("uri", chosen.getUri());
-            } else {
-                String uri = chosen.getUri();
-                result.put("type", "image");
-                result.put("uri",uri);
-                result.put("bytes", uri.startsWith("content://") ? loadContentUriImage(uri) : downloadImage(uri));
+            }else{
+                String uri=chosen.getUri();
+                result.put("type","image");result.put("uri",uri);
+                result.put("bytes",uri.startsWith("content://")?loadContentUriImage(uri):downloadImage(uri));
             }
             return result;
         } catch (Exception e) {
@@ -467,6 +471,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private int revision,generation,watchGeneration;
     private int width;
     private String focused="",activeUri,wallKey="";
+    private int providerRetry;
+    private boolean providerPending;
     private List<Map<String,Object>> displayedNext=Collections.emptyList();
     private List<Map<String,Object>> rawNext=Collections.emptyList();
     private long lastWatch;
@@ -638,10 +644,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         super.onResume();if(isFinishing()||root==null)return;
         foreground=true;artwork.active(true);updateStatus();
         WallpaperRefreshReceiver.setListener(()->{
-            if(foreground&&WallpaperRefreshReceiver.consumePending(this))wallpaper(true);
+            if(foreground&&WallpaperRefreshReceiver.consumePending(this)){providerRetry=0;wallpaper(true);}
         });
         boolean refresh=WallpaperRefreshReceiver.consumePending(this);
-        wallpaper(refresh||pending||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
+        if(refresh)providerRetry=0;
+        wallpaper(refresh||pending||providerPending||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
         if(dirty||snapshot==null)reload();
         refreshWatch(false);
     }
@@ -657,7 +664,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(artwork!=null)artwork.close();data.shutdownNow();walls.shutdownNow();watchWork.shutdownNow();
         super.onDestroy();
     }
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=20&&artwork!=null)artwork.trim();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=20&&artwork!=null)artwork.trim();if(root!=null&&level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)stopVideo();}
     @Override public void onBackPressed(){
         String action=value("back_button_action","");
         if("CLOCK".equals(action)||"SCREENSAVER".equals(action)){
@@ -720,7 +727,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 5->remoteSettings();
             case 6->open(new Intent(Settings.ACTION_SETTINGS));
             case 7->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
-                "Native Home • 0.9.2 Beta\nAndroid Views, no live blur.\n" +
+                "Native Home • 0.9.3 Beta\nAndroid Views, no live blur.\n" +
                 "PowerBackdrop refresh and existing app layouts are retained.\n" +
                 "Native Android app. Update through Home Assistant or GitHub.\nhttps://github.com/The-Power-0/PowerLauncher")
                 .setPositiveButton("Close",null).show();
@@ -1219,7 +1226,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         },i->{switch(i){
             case 0->sources();
             case 1->configureProvider();
-            case 2->wallpaper(true);
+            case 2->{providerRetry=0;wallpaper(true);}
             case 3->chooseImage("localPhoto",false);
             case 4->chooseImage("localVideo",true);
             case 5->chooseImage("album",false);
@@ -1260,7 +1267,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         choose("Wallpaper provider",names.toArray(new String[0]),selected,i->{
             SharedPreferences.Editor edit=prefs.edit().remove("album").remove("localPhoto").remove("localVideo");
             if(i==0)edit.remove("wallpaper_provider_uuid");else edit.putString("wallpaper_provider_uuid",i==1?"":String.valueOf(list.get(i-2).get("uuid")));
-            edit.apply();activeUri=null;stopVideo();wallKey="";wallpaper(true);
+            edit.apply();activeUri=null;stopVideo();wallKey="";providerRetry=0;providerPending=false;wallpaper(true);
         });
     }
     private void configureProvider(){
@@ -1270,6 +1277,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(name==null||name.isEmpty()){toast("This provider has no settings activity");return;}
         String pkg=r.serviceInfo.packageName;
         if(name.startsWith("."))name=pkg+name;else if(!name.contains("."))name=pkg+"."+name;
+        prefs.edit().putLong("lastFetch",0).apply();providerRetry=0;
         open(new Intent().setComponent(new ComponentName(pkg,name)));
     }
     private void chooseImage(String key,boolean movie){
@@ -1337,6 +1345,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             return false;
         });
         v.setOnErrorListener((p,what,extra)->{if(video==v)stopVideo();return true;});
+        ui.postDelayed(()->{if(video==v&&poster.getVisibility()==View.VISIBLE)stopVideo();},12000);
         v.setVideoURI(source);v.setFocusable(false);v.setFocusableInTouchMode(false);
     }
     private void wallpaper(boolean force){
@@ -1367,7 +1376,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         // Cancel playback immediately when the selected source changes.
         if(!same){stopVideo();activeUri=null;}
         walls.execute(()->{
-            Bitmap bitmap=null;String uri=null;boolean success=false;
+            Bitmap bitmap=null;String uri=null;boolean success=false,waiting=false,confirmedStill=false;
             try{
                 if(uuid.isEmpty()){
                     if(same&&!force&&(hasPoster||previousUri!=null)){uri=previousUri;success=true;}
@@ -1387,21 +1396,22 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     }
                     if(force||!cached.exists()||!same){
                         Map<String,Object> result=getPluginWallpaper(uuid);
+                        waiting=Boolean.TRUE.equals(result.get("pending"));
                         if("video".equals(result.get("type"))&&result.get("uri") instanceof String source&&!source.startsWith("file:")){
                             uri=source;success=true;
                         }
                         if(result.get("bytes") instanceof byte[] bytes&&bytes.length>0){
                             // Skip redundant decoding when the same provider image is already displayed.
-                            boolean identical=hasPoster&&same&&previousUri==null&&saved.isFile()
+                            boolean identical=hasPoster&&same&&saved.isFile()
                                 && sameBytes(saved,bytes);
-                            if(identical){success=true;}
+                            if(identical){success=true;confirmedStill="image".equals(result.get("type"));}
                             else{
                                 bitmap=decode(bytes,null,target);
                                 if(bitmap!=null){
                                     File tmp=new File(saved.getPath()+".tmp");
                                     try(FileOutputStream out=new FileOutputStream(tmp)){out.write(bytes);}
                                     if(!tmp.renameTo(saved))tmp.delete();
-                                    success=true;
+                                    success=true;confirmedStill="image".equals(result.get("type"));
                                 }
                             }
                         }
@@ -1409,20 +1419,29 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     if(!success&&same&&previousUri!=null)uri=previousUri;
                 }
             }catch(Exception e){Log.w("PowerLauncher","Wallpaper unavailable",e);}
-            Bitmap result=bitmap;String source=uri;boolean ok=success;
+            Bitmap result=bitmap;String source=uri;boolean ok=success, retry=waiting, stillOnly=confirmedStill;
             ui.post(()->{
                 busy=false;if(closed||!foreground){pending=true;return;}
                 if(id==revision){
-                    if(result!=null){stopVideo();activeUri=null;poster.setImageBitmap(result);}
-                    if(source!=null){if(allowVideo)play(source);else activeUri=source;}
+                    if(stillOnly||(result!=null&&source==null)){stopVideo();activeUri=null;}
+                    if(result!=null)poster.setImageBitmap(result);
+                    if(source!=null){if(allowVideo)play(source);else{stopVideo();activeUri=source;}}
+                    providerPending=retry;
+                    if(!retry)providerRetry=0;
                     if(ok){
                         wallKey=configKey;
-                        if(!uuid.isEmpty()&&(force||!same))prefs.edit().putLong("lastFetch",System.currentTimeMillis()).apply();
+                        if(!retry&&!uuid.isEmpty()&&(force||!same))prefs.edit().putLong("lastFetch",System.currentTimeMillis()).apply();
                     }else if(uuid.isEmpty()&&!same&&image.isEmpty()&&local.isEmpty()&&!still.isFile()&&!movie.isFile()){
                         poster.setImageDrawable(null);wallKey=configKey;
                     }
                 }
                 if(pending||id!=revision){pending=false;wallpaper(true);}
+                else if(!uuid.isEmpty()&&retry&&providerRetry<12){
+                    // Only while the selected provider is processing/downloading;
+                    // finite backoff, cancelled on pause. No steady-state fast poll.
+                    long delay=Math.min(30000L,5000L << Math.min(providerRetry,3));providerRetry++;
+                    ui.postDelayed(poll,delay);
+                }
                 else if(!uuid.isEmpty())ui.postDelayed(poll,1800000);
                 else if(!album.isEmpty())ui.postDelayed(poll,interval-System.currentTimeMillis()%interval);
                 else if(timed)ui.postDelayed(poll,3600000-System.currentTimeMillis()%3600000);
@@ -1442,4 +1461,5 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         }catch(IOException e){return false;}
     }
 }
+
 

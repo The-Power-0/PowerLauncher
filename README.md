@@ -8,7 +8,7 @@ PowerLauncher is an independent Android TV and Fire TV launcher, part of the Pow
 
 ## Native Home beta
 
-PowerLauncher 0.9.2 Beta is the first standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The 0.9.1 visual presets and functionality remain, including the existing experimental video options. The additional video pipeline is deferred to 0.9.3.
+PowerLauncher 0.9.3 Beta builds on the standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The native visual presets and functionality remain. PowerBackdrop videos now play locally using server-optimized files, paired posters and the native Android video pipeline.
 
 Upgrade in place from 0.9.1 or earlier PowerLauncher releases. Native settings, the previous provider selection, and the legacy SQLite layout are retained. The database is read-only and native layout changes remain separate. Third-party Arc Launcher settings are not automatically imported. Use Menu or Settings to customize Home.
 
@@ -23,13 +23,13 @@ The signed release contains Android bytecode and resources with no native ABI li
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
 - Corrected wallpaper provider discovery by explicitly retrieving service metadata (including older Fire OS/Android versions).
 
-## Installation — 0.9.2 Beta
+## Installation — 0.9.3 Beta
 
-Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.2-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.2-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.3-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.3-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
 
 ## PowerBackdrop and instant refresh
 
-Select the PowerBackdrop wallpaper provider within the launcher settings. Use [PowerBackdrop Plugin 0.1.1 Beta](https://github.com/The-Power-0/PowerBackdrop-Plugin/releases/tag/v0.1.1-beta), which permits the new `com.power.powerlauncher` package. Older plugin APKs only permit Arc Launcher. [PowerBackdrop 0.1.1 Beta](https://github.com/The-Power-0/PowerBackdrop/releases/tag/v0.1.1b1) adds the Home Assistant action.
+Select the PowerBackdrop wallpaper provider within the launcher settings. Use [PowerBackdrop Plugin 0.5.0 Beta](https://github.com/The-Power-0/PowerBackdrop-Plugin/releases/tag/v0.5.0-beta), which permits the new `com.power.powerlauncher` package. Older plugin APKs only permit Arc Launcher. [PowerBackdrop 0.5.0 Beta](https://github.com/The-Power-0/PowerBackdrop/releases/tag/v0.5.0b1) adds the Home Assistant action.
 
 ```sh
 adb shell am broadcast -a com.power.powerlauncher.REFRESH_WALLPAPER \
@@ -37,6 +37,10 @@ adb shell am broadcast -a com.power.powerlauncher.REFRESH_WALLPAPER \
 ```
 
 The manifest requires the Android `DUMP` permission on the sender (normally available to an authorized ADB shell). The command takes no external URI or file path. It fetches only the selected provider, queues one request when the launcher activity is absent, and never launches an activity. It is a no-op if no provider is selected. If Android has force-stopped the launcher, open it once before sending a request. The normal 30-minute refresh remains a fallback. Broadcast delivery is not confirmation that the final image rendered. Fire OS hardware testing is pending.
+
+## Video wallpaper performance
+
+With PowerBackdrop 0.5.0 Beta, select an image, video or GIF in your Home Assistant library. The server produces an optimized muted H.264 MP4 per quality profile and the plugin caches it locally. Home uses the Android native video surface, loops only while visible, releases playback when leaving Home, and falls back to the paired JPEG poster on errors or slow preparation. Downloads and provider requests run outside the UI thread; bounded retries cover server processing. No new Flutter, player SDK, streaming service or transcoder is bundled. For older Fire TV Sticks, start at 720p/15fps or 480p/15fps; choose 1080p/30fps on the 4K device after testing. Hardware decoding and responsiveness depend on each TV's codec implementation. Compare navigation, dropped frames, memory and CPU with still wallpapers before enabling higher quality. Existing local video and other providers are retained.
 
 ## Build from source
 
@@ -61,5 +65,6 @@ CI compiles the native app, verifies that its APK has no Flutter classes, assets
 PowerLauncher is distributed under [GPL-3.0](LICENSE). It is a modified version of [Arc Launcher](https://github.com/meddouribadis/arclauncher) by Badis Meddouri, based on [LTvLauncher](https://github.com/LeanBitLab/LtvLauncher) and [FLauncher](https://gitlab.com/flauncher/flauncher) by Étienne Fesser. All upstream notices and source history are retained. The original authors and contributors are credited; this independent fork is not affiliated with or endorsed by the upstream projects, Google, or Amazon.
 
 Please consider supporting [Arc Launcher development](https://github.com/sponsors/meddouribadis).
+
 
 

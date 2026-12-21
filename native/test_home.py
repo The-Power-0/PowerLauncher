@@ -64,5 +64,13 @@ class NativeHome(unittest.TestCase):
         self.assertNotIn('ClassicActivity',src)
         self.assertNotIn('dev.flutter',pathlib.Path('android/settings.gradle').read_text())
         self.assertNotIn('dev.flutter',pathlib.Path('android/app/build.gradle').read_text())
+    def test_powerbackdrop_video_contract(self):
+        self.assertIn('com.power.powerbackdrop".equals(provider.serviceInfo.packageName)',src)
+        self.assertIn('service.getPreferences()',src)
+        self.assertIn('result.put("bytes",loadContentUriImage(item.getUri()))',src)
+        self.assertIn('providerRetry<12',src)
+        self.assertIn('player.setLooping(true);player.setVolume(0,0)',src)
+        self.assertIn('MEDIA_INFO_VIDEO_RENDERING_START',src)
 if __name__=="__main__": unittest.main()
+
 
