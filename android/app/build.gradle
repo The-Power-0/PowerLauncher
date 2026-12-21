@@ -35,9 +35,10 @@ android {
     sourceSets {
         main {
             java {
-                include '**/MainActivity.java', '**/NativeAppearance.java', '**/NativeArtwork.java',
-                        '**/NativeLayout.java', '**/ClockScreensaverService.java',
-                        '**/WallpaperRefreshReceiver.java', '**/wallpaperprovider/api/**'
+                include 'com/leanbitlab/ltvL/MainActivity.java', 'com/leanbitlab/ltvL/NativeAppearance.java',
+                        'com/leanbitlab/ltvL/NativeArtwork.java', 'com/leanbitlab/ltvL/NativeLayout.java',
+                        'com/leanbitlab/ltvL/ClockScreensaverService.java', 'com/leanbitlab/ltvL/WallpaperRefreshReceiver.java',
+                        '**/wallpaperprovider/api/**'
             }
         }
     }
