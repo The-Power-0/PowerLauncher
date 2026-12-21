@@ -482,12 +482,65 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private final Runnable heroUpdate=this::updateHeroNow;
     private Map<String,Object> heroItem;
     private final Map<String,View> focusViews=new HashMap<>();
+    private final Set<String> pendingAppArtwork=new HashSet<>();
+    private boolean packageLayoutDirty, artworkCheckBusy, artworkCheckPending;
+    private final Runnable appArtworkCheck=this::checkAppArtwork;
+    private LauncherApps launcherApps;
+    private final LauncherApps.Callback appChanges=new LauncherApps.Callback(){
+        @Override public void onPackageAdded(String pkg,android.os.UserHandle user){queuePackageChange(pkg);}
+        @Override public void onPackageRemoved(String pkg,android.os.UserHandle user){queuePackageChange(pkg);}
+        @Override public void onPackageChanged(String pkg,android.os.UserHandle user){queuePackageChange(pkg);}
+        @Override public void onPackagesAvailable(String[] pkgs,android.os.UserHandle user,boolean replacing){for(String pkg:pkgs)queuePackageChange(pkg);}
+        @Override public void onPackagesUnavailable(String[] pkgs,android.os.UserHandle user,boolean replacing){for(String pkg:pkgs)queuePackageChange(pkg);}
+    };
     private final BroadcastReceiver packages=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
-            dirty=true;if(artwork!=null&&i.getData()!=null)artwork.invalidate("app:"+i.getData().getSchemeSpecificPart());
-            if(foreground)reload();
+            if(i.getData()!=null)queuePackageChange(i.getData().getSchemeSpecificPart());
         }
     };
+    private void queuePackageChange(String pkg){
+        if(closed||pkg==null||pkg.isEmpty())return;
+        pendingAppArtwork.add("app:"+pkg);
+        dirty=true;packageLayoutDirty=true;
+        // Component aliases may be enabled and disabled in separate calls on older Fire OS.
+        scheduleArtworkCheck(300);
+    }
+    private void scheduleArtworkCheck(long delay){
+        if(closed||!foreground)return;
+        ui.removeCallbacks(appArtworkCheck);
+        ui.postDelayed(appArtworkCheck,delay);
+    }
+    private void checkAppArtwork(){
+        if(closed||!foreground||artwork==null)return;
+        if(packageLayoutDirty){packageLayoutDirty=false;reload();}
+        for(String key:pendingAppArtwork)artwork.invalidate(key);
+        pendingAppArtwork.clear();
+        artwork.retryAppFailures();
+        if(artworkCheckBusy){artworkCheckPending=true;return;}
+        // Only metadata for artwork already decoded is checked; newly visible tiles
+        // resolve on their first decode. Never decode all bitmaps on every Home press.
+        Map<String,AppArtworkPolicy.Stamp> previous=artwork.appStamps();
+        if(previous.isEmpty())return;
+        artworkCheckBusy=true;
+        data.execute(()->{
+            Map<String,AppArtworkPolicy.Stamp> changed=new HashMap<>();
+            PackageManager pm=getPackageManager();
+            for(var entry:previous.entrySet()){
+                NativeAppArtwork.Source current=NativeAppArtwork.resolve(pm,entry.getKey().substring(4));
+                if(AppArtworkPolicy.changed(entry.getValue(),current==null?null:current.stamp()))
+                    changed.put(entry.getKey(),entry.getValue());
+            }
+            ui.post(()->{
+                artworkCheckBusy=false;if(closed)return;
+                changed.forEach(artwork::invalidateIfCurrent);
+                if(artworkCheckPending){artworkCheckPending=false;scheduleArtworkCheck(0);}
+            });
+        });
+    }
+    private void refreshAllAppArtwork(){
+        for(String key:artwork.appKeys())artwork.invalidate(key);
+        toast("App artwork refresh requested");
+    }
     private final BroadcastReceiver statusChanged=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){if(foreground)updateStatus();}
     };
@@ -568,6 +621,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         changes.addAction(Intent.ACTION_PACKAGE_ADDED);changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
         changes.addAction(Intent.ACTION_PACKAGE_CHANGED);changes.addDataScheme("package");
         registerReceiver(packages,changes);
+        try{
+            launcherApps=(LauncherApps)getSystemService(LAUNCHER_APPS_SERVICE);
+            if(launcherApps!=null)launcherApps.registerCallback(appChanges,ui);
+        }catch(RuntimeException e){launcherApps=null;Log.w("PowerLauncher","Package callback unavailable; using broadcasts and Home checks",e);}
         IntentFilter status=new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
         registerReceiver(statusChanged,status);
     }
@@ -649,18 +706,22 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         boolean refresh=WallpaperRefreshReceiver.consumePending(this);
         if(refresh)providerRetry=0;
         wallpaper(refresh||pending||providerPending||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
-        if(dirty||snapshot==null)reload();
+        if(dirty||snapshot==null){packageLayoutDirty=false;reload();}
+        scheduleArtworkCheck(0);
         refreshWatch(false);
     }
     @Override protected void onPause(){
         foreground=false;revision++;
         ui.removeCallbacks(poll);ui.removeCallbacks(watchPoll);ui.removeCallbacks(heroUpdate);ui.removeCallbacks(usagePoll);
+        ui.removeCallbacks(appArtworkCheck);
         if(artwork!=null)artwork.active(false);
         WallpaperRefreshReceiver.setListener(null);if(root!=null)stopVideo();super.onPause();
     }
     @Override protected void onDestroy(){
         closed=true;generation++;watchGeneration++;if(root!=null)stopVideo();
         if(root!=null){unregisterReceiver(packages);unregisterReceiver(statusChanged);}
+        if(launcherApps!=null)try{launcherApps.unregisterCallback(appChanges);}catch(RuntimeException ignored){}
+        ui.removeCallbacks(appArtworkCheck);
         if(artwork!=null)artwork.close();data.shutdownNow();walls.shutdownNow();watchWork.shutdownNow();
         super.onDestroy();
     }
@@ -681,7 +742,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(watchArea.getVisibility()==View.VISIBLE&&watchArea.requestFocus(View.FOCUS_FORWARD))return;
         if(!groupsArea.requestFocus(View.FOCUS_FORWARD))menu.requestFocus();
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);homeTop();}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);homeTop();scheduleArtworkCheck(0);}
     @Override public boolean onKeyDown(int key,KeyEvent e){
         if(key==KeyEvent.KEYCODE_MENU){if(e.getRepeatCount()==0)settings();return true;}
         return super.onKeyDown(key,e);
@@ -717,7 +778,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void settings(){
         showMenu("PowerLauncher Settings",new String[]{
             "Appearance & focus","Home layout & categories","Watch Next","Wallpaper & PowerBackdrop",
-            "Status bar & clock","Remote & screensaver","System settings","About"
+            "Status bar & clock","Remote & screensaver","System settings","About","App artwork"
         },n->{switch(n){
             case 0->appearanceSettings();
             case 1->layoutSettings();
@@ -727,10 +788,14 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 5->remoteSettings();
             case 6->open(new Intent(Settings.ACTION_SETTINGS));
             case 7->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
-                "Native Home • 0.9.3 Beta\nAndroid Views, no live blur.\n" +
+                "Native Home • 0.9.5 Beta\nAndroid Views, no live blur.\n" +
                 "PowerBackdrop refresh and existing app layouts are retained.\n" +
                 "Native Android app. Update through Home Assistant or GitHub.\nhttps://github.com/The-Power-0/PowerLauncher")
                 .setPositiveButton("Close",null).show();
+            case 8->new AlertDialog.Builder(this).setTitle("Dynamic App Artwork")
+                .setMessage("Home automatically follows the current app icon or TV banner. Custom artwork always takes priority.")
+                .setPositiveButton("Refresh all app artwork",(d,n2)->refreshAllAppArtwork())
+                .setNegativeButton("Back",null).show();
         }});
     }
     private void refreshAppearance(){
@@ -934,7 +999,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void editApp(NativeLayout.Group g,String pkg){
         Set<String> pins=new HashSet<>(prefs.getStringSet("pins",Collections.emptySet()));
-        showMenu(snapshot.names().getOrDefault(pkg,pkg),new String[]{pins.contains(pkg)?"Unpin":"Pin to favorites dock","Move earlier","Move later","Add to category","Remove from this category","Hide app","Choose custom banner","Restore banner","App info"},n->{switch(n){
+        showMenu(snapshot.names().getOrDefault(pkg,pkg),new String[]{pins.contains(pkg)?"Unpin":"Pin to favorites dock","Move earlier","Move later","Add to category","Remove from this category","Hide app","Choose custom artwork","Use current app artwork","App info","Refresh app artwork"},n->{switch(n){
             case 0->{boolean removing=pins.remove(pkg)||g.id.equals("pins");if(!removing)pins.add(pkg);
                 Set<String> add=new HashSet<>(prefs.getStringSet("add.pins",Collections.emptySet())),remove=new HashSet<>(prefs.getStringSet("remove.pins",Collections.emptySet()));
                 if(removing){add.remove(pkg);remove.add(pkg);}else{add.add(pkg);remove.remove(pkg);}
@@ -946,8 +1011,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 4->{if(g.protectedAll){toast("Use Hide app or add the app to another category");return;}Set<String> remove=new HashSet<>(prefs.getStringSet("remove."+g.id,Collections.emptySet()));remove.add(pkg);prefs.edit().putStringSet("remove."+g.id,remove).apply();reload();}
             case 5->{prefs.edit().putBoolean("hidden."+pkg,true).apply();reload();}
             case 6->chooseImage("custom_banner_"+pkg,false);
-            case 7->{prefs.edit().putString("custom_banner_"+pkg,"").apply();artwork.invalidate("app:"+pkg);reload();}
+            case 7->{prefs.edit().putString("custom_banner_"+pkg,"").apply();artwork.invalidate("app:"+pkg);}
             case 8->open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));
+            case 9->{artwork.invalidate("app:"+pkg);toast("App artwork refresh requested");}
         }});
     }
     private void assignApp(String pkg){
@@ -969,7 +1035,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             try {result=layout.load();}catch(RuntimeException e){Log.w("PowerLauncher","Layout refresh failed",e);return;}
             ui.post(()->{
                 if(closed||!foreground||generation!=token)return;
-                snapshot=result;dirty=false;renderGroups();reportFullyDrawn();
+                boolean changed=!NativeLayout.samePresentation(snapshot,result);
+                snapshot=result;dirty=false;if(changed)renderGroups();reportFullyDrawn();
             });
         });
     }
@@ -1192,28 +1259,29 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         byte[] bytes=loadContentUriImage(uri);
         return bytes.length==0?null:decode(bytes,null,target);
     }
-    private Bitmap decodeArtwork(String key){
+    private NativeArtwork.Result decodeArtwork(String key){
         if(key.startsWith("poster:")){
             String path=key.substring(7);
-            if(path.startsWith("content://"))return contentBitmap(path,560);
-            if(path.startsWith("https://")||path.startsWith("http://"))return decode(downloadImage(path),null,560);
+            if(path.startsWith("content://"))return new NativeArtwork.Result(contentBitmap(path,560),null);
+            if(path.startsWith("https://")||path.startsWith("http://"))return new NativeArtwork.Result(decode(downloadImage(path),null,560),null);
             return null;
         }
         if(!key.startsWith("app:"))return null;
         String pkg=key.substring(4);
         try{
             String path=setting("custom_banner_"+pkg);
-            Bitmap b=path.isEmpty()?null:path.startsWith("content://")?contentBitmap(path,420):decode(null,path,420);
-            if(b!=null)return b;
+            Bitmap b=null;
+            try{if(!path.isEmpty())b=path.startsWith("content://")?contentBitmap(path,420):decode(null,path,420);}
+            catch(RuntimeException ignored){}
+            if(b!=null)return new NativeArtwork.Result(b,null);
             PackageManager pm=getPackageManager();
-            Intent i=pm.getLeanbackLaunchIntentForPackage(pkg);
-            Drawable icon=i==null?null:pm.getActivityBanner(i);
-            if(icon==null)icon=pm.getApplicationBanner(pkg);
-            if(icon==null)icon=pm.getApplicationIcon(pkg);
+            NativeAppArtwork.Source source=NativeAppArtwork.resolve(pm,pkg);
+            if(source==null)return null;
+            Drawable icon=NativeAppArtwork.load(pm,source);
             int h=180,w=Math.max(1,Math.min(360,h*Math.max(1,icon.getIntrinsicWidth())/Math.max(1,icon.getIntrinsicHeight())));
             b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
             icon.setBounds(0,0,w,h);icon.draw(new Canvas(b));
-            return b;
+            return new NativeArtwork.Result(b,source.stamp());
         }catch(Exception ignored){return null;}
     }
     private void wallpaperSettings(){
@@ -1309,7 +1377,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             if(items.isEmpty())return;
             SharedPreferences.Editor edit=prefs.edit().putString(key,android.text.TextUtils.join("\n",items));
             if(key.startsWith("custom_banner_")){
-                edit.apply();artwork.invalidate("app:"+key.substring(14));dirty=true;if(foreground)reload();return;
+                edit.apply();artwork.invalidate("app:"+key.substring("custom_banner_".length()));return;
             }
             edit.putString("wallpaper_provider_uuid","");
             if(key.equals("album"))edit.remove("localPhoto").remove("localVideo").putBoolean("time_based_wallpaper_enabled",false);

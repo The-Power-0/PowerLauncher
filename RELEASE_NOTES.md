@@ -1,9 +1,13 @@
-## PowerLauncher 0.9.4 Beta — Video wallpaper recovery
+## PowerLauncher 0.9.5 Beta — Dynamic App Artwork
 
-- Lightweight playback-position watchdog for locally cached PowerBackdrop video wallpapers; checks approximately every five seconds while Home is visible.
-- After three unchanged samples, or a decoder error/preparation timeout, release the old player and restart the identical cached URI. Normal looping backward jumps count as progress; staggered samples reduce short-loop alignment.
-- At most two consecutive automatic recovery attempts before static poster fallback. Stable playback, a new source or a fresh Home session renews the retry budget. No frame capture, network request, re-encoding or continuous background monitoring.
-- Existing PowerBackdrop 0.5.0 Beta integration/plugin, quality profiles, package ID and release signing remain unchanged.
-- Reported responsive playback at 1080p/60fps on Fire TV Stick 4K Plus and 720p/24fps on two Fire TV Stick Lites with 0.9.3. Watchdog policy is unit-tested; actual recovery on Fire OS remains to be verified. A decoder/compositor freeze with an advancing playback clock may not be detectable by this low-cost check.
+- Automatically follows currently enabled Android/Fire TV launcher activities, including PowerPlay’s Christmas icon and other dynamic icons.
+- Refreshes on package/component changes and verifies loaded artwork metadata when returning Home; recognizes component switches, APK updates and icon/banner resource changes.
+- On devices that ignore an activity alias’s banner, a distinct alias icon is preferred to an inherited application-wide default banner.
+- Existing custom banners/images always take priority. Long-press an app to choose custom artwork, restore its current app artwork or request a refresh. Settings → App artwork offers a global refresh.
+- Keeps favorites, categories, app ordering and the current focus intact for artwork-only changes. Updates all copies of the same app tile without discarding the previous image before the new one is ready.
+- Reuses the native visible-first decoder and 12 MiB cache; no polling service, extra network traffic or full-grid bitmap decoding on every Home press.
+- Retains the 0.9.4 video wallpaper watchdog and all existing PowerBackdrop integration, package ID and signing. No changes to PowerPlay or Home Assistant are required.
 
-Architecture-independent APKs retain the existing universal, ARMv7 and ARM64 release filenames. Upgrade in place.
+The release includes automated artwork-selection and invalidation policy checks. Actual Fire OS alias switching, performance and display behavior on the three target devices still require hardware verification. PowerLauncher follows the alias enabled by the installed app, rather than forcing a holiday preference on other devices.
+
+Upgrade in place with the architecture-independent universal, ARMv7 or ARM64 APK.

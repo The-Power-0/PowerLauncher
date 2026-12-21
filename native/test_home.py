@@ -80,6 +80,26 @@ class NativeHome(unittest.TestCase):
         self.assertIn("ui.removeCallbacks(videoCheck);ui.removeCallbacks(videoStartup);ui.removeCallbacks(videoRetry)",src)
         self.assertIn("retryVideoUri=source;",src)
         self.assertIn("content://com.power.powerbackdrop.wallpapers/media/",src)
+    def test_dynamic_artwork_policy_and_lifecycle(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"AppArtworkPolicy.java"),"native/AppArtworkPolicyTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.AppArtworkPolicyTest"],check=True)
+        resolver=(java/"NativeAppArtwork.java").read_text()
+        self.assertIn("getLeanbackLaunchIntentForPackage(pkg)",resolver)
+        self.assertIn("getLaunchIntentForPackage(pkg)",resolver)
+        self.assertIn("pm.getActivityInfo(component, 0)",resolver)
+        self.assertIn("info.lastUpdateTime",resolver)
+        self.assertIn("activity.targetActivity",resolver)
+        self.assertIn("launcherApps.registerCallback(appChanges,ui)",src)
+        self.assertIn("scheduleArtworkCheck(0)",src)
+        self.assertIn("ui.removeCallbacks(appArtworkCheck)",src)
+        self.assertIn("if(b!=null)return new NativeArtwork.Result(b,null)",src)
+        self.assertLess(src.index("if(b!=null)return new NativeArtwork.Result(b,null)"),src.index("NativeAppArtwork.Source source=NativeAppArtwork.resolve(pm,pkg)"))
+        self.assertIn("changed.forEach(artwork::invalidateIfCurrent)",src)
+        self.assertIn("NativeLayout.samePresentation(snapshot,result)",src)
+        self.assertIn("invalidatedFlight.remove(key)",art)
+        self.assertIn("stale.contains(s.key())",art)
+        self.assertIn("if(!show)for(String key:flight)",art)
 if __name__=="__main__": unittest.main()
 
 

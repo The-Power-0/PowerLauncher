@@ -131,6 +131,18 @@ final class NativeLayout {
             .thenComparingInt(g->g.order));
         return new Snapshot(names,hidden,groups);
     }
+    // Alias changes do not change the package-based layout. Avoid rebuilding the
+    // grid (and losing its visible images or focus) for artwork-only updates.
+    static boolean samePresentation(Snapshot a, Snapshot b){
+        if(a==null||b==null||!a.names().equals(b.names())||!a.hidden().equals(b.hidden())||a.groups().size()!=b.groups().size())return false;
+        for(int i=0;i<a.groups().size();i++){
+            Group x=a.groups().get(i),y=b.groups().get(i);
+            if(!x.id.equals(y.id)||!x.title.equals(y.title)||x.columns!=y.columns||x.height!=y.height||
+                x.sort!=y.sort||x.order!=y.order||x.spacer!=y.spacer||x.horizontal!=y.horizontal||
+                x.dock!=y.dock||x.protectedAll!=y.protectedAll||!x.apps.equals(y.apps))return false;
+        }
+        return true;
+    }
     static List<String> order(String raw){
         List<String> out=new ArrayList<>();
         try{JSONArray array=new JSONArray(raw);for(int i=0;i<array.length();i++)out.add(array.getString(i));}

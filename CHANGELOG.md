@@ -1,3 +1,11 @@
+# PowerLauncher 0.9.5 Beta
+
+- Dynamic App Artwork: follow the current enabled launcher component and detect alias, artwork-resource and APK-version changes when returning Home or receiving package events.
+- Prefer an active alias’s distinct icon over an inherited/default banner when the OS does not expose its distinct banner.
+- Preserve custom artwork, category order, favorites, hidden apps and focus. Refresh an individual app or all app artwork on demand.
+- Keep the existing bounded async artwork loader; no polling service or additional network access.
+- Retain 0.9.4 video wallpaper recovery, package ID and signing.
+
 # Changes from the original
 
 ### Features

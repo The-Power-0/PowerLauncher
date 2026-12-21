@@ -1,4 +1,4 @@
-# Native launcher 0.9.2 beta
+# Native launcher 0.9.5 beta
 
 The active Android build includes only the native launcher, screensaver, refresh receiver and vendored Projectivy provider API. Flutter-era files are retained as reference and legacy data remains readable. No Flutter SDK is needed to build. Online sources and in-app updates are deliberately out of scope.
 
@@ -13,5 +13,10 @@ The active Android build includes only the native launcher, screensaver, refresh
 ## Build validation
 Run python3 native/test_home.py for static and SQL schema checks; use native/verify_apk.py on the assembled debug or release APK to verify absence of Flutter and ABI-specific payloads.
 
-## Next milestone
-0.9.3 will focus on coordinated server-side video wallpaper support with PowerBackdrop and its plugin at 0.5.0 beta. No changes to those repositories are included in 0.9.2.
+## Dynamic artwork device regression
+- Start with PowerPlay’s default launcher artwork. Switch to Christmas, return Home and wait for the active alias change; confirm the matching banner (or distinct icon on older Fire OS).
+- Switch back to default, then repeat a rapid switch and verify that only the final artwork remains.
+- Put PowerPlay in two categories and the favorites dock; all copies should update without changing positions or focus.
+- Select custom artwork, toggle the PowerPlay alias, return Home and manually refresh; the custom image must remain. Select Use current app artwork to restore the active app image.
+- Repeat after an APK update, after a cold launcher start, and on each Fire Stick. Compare navigation performance and PowerBackdrop video playback against 0.9.4.
+- If an alias is not enabled on the device, a launcher refresh cannot switch it. Verify the app’s own setting first.

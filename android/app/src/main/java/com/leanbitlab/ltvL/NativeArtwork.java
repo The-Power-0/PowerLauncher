@@ -10,19 +10,24 @@ import android.widget.ImageView;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Visible-first artwork loading. Network posters never block installed app banners. */
 final class NativeArtwork {
-    interface Decode { Bitmap load(String key); }
+    record Result(Bitmap bitmap, AppArtworkPolicy.Stamp stamp) {}
+    interface Decode { Result load(String key); }
     private record Slot(ImageView view,String key,boolean remote) {}
     private final ExecutorService local = Executors.newFixedThreadPool(2);
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayList<Slot> slots = new ArrayList<>();
     private final Set<String> flight = new HashSet<>(), failed = new HashSet<>();
+    private final Set<String> stale = new HashSet<>(), invalidatedFlight = new HashSet<>();
+    private final Map<String, AppArtworkPolicy.Stamp> systemStamps = new HashMap<>();
     private final LruCache<String, Bitmap> cache = new LruCache<>(12*1024*1024) {
         @Override protected int sizeOf(String key,Bitmap value) {return value.getAllocationByteCount();}
     };
@@ -35,8 +40,8 @@ final class NativeArtwork {
 
     void reset(boolean clearCache) {
         epoch++;
-        slots.clear();failed.clear();
-        if(clearCache)cache.evictAll();
+        slots.clear();failed.clear();stale.clear();invalidatedFlight.clear();
+        if(clearCache){cache.evictAll();systemStamps.clear();}
     }
     void attach(ImageView v,String key,boolean remote) {
         // A reused hero view can point at different artwork after focus moves.
@@ -55,12 +60,40 @@ final class NativeArtwork {
         });
     }
     void invalidate(String key) {
-        epoch++;cache.remove(key);failed.remove(key);
-        for(Slot s:slots)if(s.key().equals(key))s.view().setImageDrawable(null);
+        if(!systemStamps.containsKey(key)&&cache.get(key)==null&&!failed.contains(key)&&
+            !flight.contains(key)&&slots.stream().noneMatch(s->s.key().equals(key)))return;
+        cache.remove(key);failed.remove(key);systemStamps.remove(key);
+        stale.add(key);
+        if(flight.contains(key))invalidatedFlight.add(key);
+        // Keep the last displayed bitmap until the replacement is available.
         request();
     }
+    Map<String, AppArtworkPolicy.Stamp> appStamps(){
+        Set<String> live=new HashSet<>(cache.snapshot().keySet());
+        for(Slot slot:slots)live.add(slot.key());
+        live.addAll(flight);
+        systemStamps.keySet().retainAll(live);stale.retainAll(live);
+        return new HashMap<>(systemStamps);
+    }
+    Set<String> appKeys(){
+        Set<String> keys=new HashSet<>(systemStamps.keySet());
+        for(Slot s:slots)if(s.key().startsWith("app:"))keys.add(s.key());
+        for(String key:flight)if(key.startsWith("app:"))keys.add(key);
+        for(String key:cache.snapshot().keySet())if(key.startsWith("app:"))keys.add(key);
+        return keys;
+    }
+    void invalidateIfCurrent(String key, AppArtworkPolicy.Stamp expected){
+        if(expected.equals(systemStamps.get(key)))invalidate(key);
+    }
+    void retryAppFailures(){failed.removeIf(key->key.startsWith("app:"));request();}
     void retryFailures(){failed.clear();request();}
-    void active(boolean show) {active=show;if(show)request();}
+    void active(boolean show) {
+        active=show;
+        // A result captured before leaving Home must not arrive after a later
+        // foreground metadata check and reintroduce a pre-switch icon.
+        if(!show)for(String key:flight)if(key.startsWith("app:"))invalidatedFlight.add(key);
+        if(show)request();
+    }
     void request() {
         if(!active||closed||posted)return;
         posted=true;
@@ -76,7 +109,7 @@ final class NativeArtwork {
                 if(slots.size()>40&&view.getDrawable()!=null)view.setImageDrawable(null);
                 continue;
             }
-            if(view.getDrawable()!=null||failed.contains(s.key()))continue;
+            if((view.getDrawable()!=null&&!stale.contains(s.key()))||failed.contains(s.key()))continue;
             Bitmap existing=cache.get(s.key());
             if(existing!=null) {view.setImageBitmap(existing);continue;}
             if(flight.contains(s.key()))continue;
@@ -90,17 +123,22 @@ final class NativeArtwork {
         flight.add(key);
         if(remote)networkCount++;else localCount++;
         (remote?network:local).execute(()->{
-            Bitmap result=null;
+            Result result=null;
             try {result=decoder.load(key);}catch(RuntimeException ignored){}
-            Bitmap value=result;
+            Result value=result;
             main.post(()->{
                 flight.remove(key);if(remote)networkCount--;else localCount--;
+                boolean obsolete=invalidatedFlight.remove(key);
                 if(closed)return;
-                if(version==epoch) {
-                    if(value==null)failed.add(key);
+                if(version==epoch&&!obsolete) {
+                    if(value==null||value.bitmap()==null)failed.add(key);
                     else {
-                        cache.put(key,value);
-                        if(active)for(Slot s:slots)if(key.equals(s.key())&&s.view().getGlobalVisibleRect(bounds))s.view().setImageBitmap(value);
+                        cache.put(key,value.bitmap());stale.remove(key);
+                        if(value.stamp()!=null)systemStamps.put(key,value.stamp());
+                        else systemStamps.remove(key);
+                        // Replace every attached copy. Offscreen copies will pick up the new cache.
+                        for(Slot s:slots)if(key.equals(s.key()))
+                            s.view().setImageBitmap(active&&s.view().getGlobalVisibleRect(bounds)?value.bitmap():null);
                     }
                 }
                 request();
@@ -113,7 +151,7 @@ final class NativeArtwork {
         if(active)request();
     }
     void close() {
-        active=false;closed=true;slots.clear();cache.evictAll();
+        active=false;closed=true;slots.clear();cache.evictAll();systemStamps.clear();stale.clear();
         local.shutdownNow();network.shutdownNow();
     }
 }

@@ -8,7 +8,7 @@ PowerLauncher is an independent Android TV and Fire TV launcher, part of the Pow
 
 ## Native Home beta
 
-PowerLauncher 0.9.4 Beta builds on the standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The native visual presets and functionality remain. PowerBackdrop videos now play locally using server-optimized files, paired posters and the native Android video pipeline.
+PowerLauncher 0.9.5 Beta builds on the standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The native visual presets and functionality remain. PowerBackdrop videos now play locally using server-optimized files, paired posters and the native Android video pipeline.
 
 Upgrade in place from 0.9.1 or earlier PowerLauncher releases. Native settings, the previous provider selection, and the legacy SQLite layout are retained. The database is read-only and native layout changes remain separate. Third-party Arc Launcher settings are not automatically imported. Use Menu or Settings to customize Home.
 
@@ -17,15 +17,24 @@ The signed release contains Android bytecode and resources with no native ABI li
 ## Features
 
 - Customizable D-pad-friendly app grid, categories, focus indicators, accent colors, and status bar.
+- Dynamic App Artwork follows each app’s currently enabled launcher activity, including seasonal icons and banners, with custom-artwork overrides.
 - Watch Next carousel; clock and network usage widgets; OLED-friendly screensaver.
 - Static and video wallpapers, time-based backgrounds, local slideshows, and Projectivy-compatible wallpaper plugins.
 - A separate package ID (`com.power.powerlauncher`) and GitHub update channel, so Arc Launcher can remain installed while you evaluate PowerLauncher.
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
 - Corrected wallpaper provider discovery by explicitly retrieving service metadata (including older Fire OS/Android versions).
 
-## Installation — 0.9.4 Beta
+## Installation — 0.9.5 Beta
 
-Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.4-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.4-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.5-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.5-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+
+## Dynamic App Artwork
+
+PowerLauncher automatically follows the currently enabled TV launch activity (or regular launcher activity when no TV entry exists). Returning Home verifies the component, artwork resource IDs and APK update time for previously loaded artwork. Package-change broadcasts and the Android launcher callback also trigger a debounced refresh. Unchanged artwork stays cached; only changed or manually invalidated artwork is decoded, off the UI thread. There is no background polling, network access or new service.
+
+Long-press an app to **Choose custom artwork**, **Use current app artwork** or **Refresh app artwork**. Custom images retain priority and are not overwritten when the application changes its icon. Existing custom banners migrate without changes. **Settings → App artwork → Refresh all app artwork** requests a manual refresh. On Fire OS versions that ignore activity-alias banners, a distinct icon from the active alias takes precedence over the app-wide default banner. Category membership, ordering and favorites stay package-based.
+
+For PowerPlay, enable its experimental Christmas home-screen artwork on the device and return Home. PowerLauncher reflects whichever alias PowerPlay actually enables; it does not change the app's holiday setting, download newer icons from GitHub or synchronize icon preferences between TVs. Android/Fire OS can delay alias changes; use the refresh menu if needed. Actual seasonal-icon behavior on Fire TV hardware is still to be verified.
 
 ## PowerBackdrop and instant refresh
 
