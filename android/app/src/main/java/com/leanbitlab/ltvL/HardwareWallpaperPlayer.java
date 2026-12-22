@@ -44,7 +44,7 @@ final class HardwareWallpaperPlayer {
         if(r-l!=or_-ol||b-t!=ob-ot)layoutSurface();
     };
     private final long start=SystemClock.elapsedRealtime(),cpuStart=android.os.Process.getElapsedCpuTime();
-    private long firstFrameMs=-1;
+    private long firstFrameMs=-1,bufferingSince=-1,lastLoopLog=-15000;
     private String decoder="";
     private int fixedWidth, fixedHeight;
     private boolean released;
@@ -67,7 +67,7 @@ final class HardwareWallpaperPlayer {
             }).setEnableDecoderFallback(true);
         if(experimentalAsync)renderers.forceEnableMediaCodecAsynchronousQueueing();
         DefaultLoadControl buffers=new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(1000,5000,250,500)
+            .setBufferDurationsMs(profile.minBufferMs(),profile.maxBufferMs(),profile.startupBufferMs(),profile.rebufferMs())
             .setTargetBufferBytes(profile.videoMb()*1024*1024).build();
         player=new ExoPlayer.Builder(context,renderers).setLoadControl(buffers).build();
         try{
@@ -83,6 +83,27 @@ final class HardwareWallpaperPlayer {
             }
         });
         player.addListener(new Player.Listener(){
+            @Override public void onPlaybackStateChanged(int state){
+                if(released)return;
+                long now=SystemClock.elapsedRealtime();
+                if(state==Player.STATE_BUFFERING&&bufferingSince<0){
+                    bufferingSince=now;
+                    android.util.Log.i("PowerLauncher","Wallpaper buffering began: position_ms="+player.getCurrentPosition()
+                        +" buffered_ahead_ms="+player.getTotalBufferedDuration()+" startup="+(firstFrameMs<0));
+                }else if(state!=Player.STATE_BUFFERING&&bufferingSince>=0){
+                    android.util.Log.i("PowerLauncher","Wallpaper buffering ended: duration_ms="+(now-bufferingSince)
+                        +" state="+state+" position_ms="+player.getCurrentPosition());
+                    bufferingSince=-1;
+                }
+            }
+            @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){
+                long now=SystemClock.elapsedRealtime();
+                if(!released&&reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION&&now-lastLoopLog>=15000){
+                    lastLoopLog=now;
+                    android.util.Log.i("PowerLauncher","Wallpaper loop/transition: from_ms="+oldPosition.positionMs
+                        +" to_ms="+newPosition.positionMs);
+                }
+            }
             @Override public void onRenderedFirstFrame(){
                 if(released)return;
                 if(firstFrameMs<0){firstFrameMs=SystemClock.elapsedRealtime();callbacks.firstFrame();}
@@ -158,11 +179,16 @@ final class HardwareWallpaperPlayer {
         Format format=player.getVideoFormat();
         if(counters==null||format==null||firstFrameMs<0){health.reset();return false;}
         counters.ensureUpdated();
-        return health.observe(counters.renderedOutputBufferCount,counters.droppedBufferCount,
+        boolean poor=health.observe(counters.renderedOutputBufferCount,counters.droppedBufferCount,
             SystemClock.elapsedRealtime()-firstFrameMs,Math.round(format.frameRate),eligible);
+        if(health.valid())android.util.Log.i("PowerLauncher","Wallpaper interval: "+intervalSummary()
+            +" source_fps="+format.frameRate+" buffered_ahead_ms="+player.getTotalBufferedDuration());
+        return poor;
     }
 
     boolean healthySample(){return health.healthy();}
+    String intervalSummary(){return String.format(java.util.Locale.ROOT,"%.1f rendered FPS, %.1f%% dropped",
+        health.intervalFps(),health.dropPercent());}
 
     JSONObject snapshot(String revision,String state,String reason){
         JSONObject data=new JSONObject();

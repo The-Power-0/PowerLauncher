@@ -95,7 +95,15 @@ class NativeHome(unittest.TestCase):
         for contract in ("hardwareAccelerated","new SurfaceView","setVideoSurfaceView","setFixedSize","setTrackTypeDisabled(C.TRACK_TYPE_AUDIO","VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF","REPEAT_MODE_ONE","renderedOutputBufferCount"):
             self.assertIn(contract,player)
         self.assertIn("playHardware(source);return;",src)
-        self.assertIn("recoverHardware(current,\"sustained low render throughput\")",src)
+        self.assertNotIn("recoverHardware(current,\"sustained low render throughput\")",src)
+        sample=src.split("private void samplePlayback(){",1)[1].split("private void reportPlayback(",1)[0]
+        self.assertIn("advanceFallbackTier(now)",sample)
+        self.assertNotIn("recoverHardware(",sample)
+        self.assertIn("wallpaper(true)",sample)
+        self.assertIn('reportPlayback(current,"playing",poor?',sample)
+        self.assertIn("profile.minBufferMs(),profile.maxBufferMs()",player)
+        self.assertIn("Wallpaper buffering began",player)
+        self.assertIn("Wallpaper loop/transition",player)
         self.assertIn("providerFallback<2",src)
         self.assertIn("reportPlayback",src)
         with tempfile.TemporaryDirectory() as out:
@@ -107,7 +115,11 @@ class NativeHome(unittest.TestCase):
             subprocess.run(["java","-cp",out,"com.omeda.arc.VideoWatchdogTest"],check=True)
         self.assertIn("sample.frames(),sample.position(),sample.surfaceReady()",src)
         self.assertIn("videoWatchdog.failureDelay(now,memoryPressure)",src)
-        self.assertIn('recoverHardware(current,"critical memory pressure",true)',src)
+        trim=src.split("public void onTrimMemory(int level){",1)[1].split("private boolean canEnterWallpaperOnly()",1)[0]
+        self.assertIn("artwork.trim(duration)",trim)
+        self.assertIn("retaining foreground video",trim)
+        self.assertNotIn("recoverHardware(",trim)
+        self.assertIn("!foreground&&(hardwareVideo!=null||video!=null)",trim)
         self.assertIn("token!=hardwareGeneration",src)
         self.assertIn("token==hardwareGeneration",src)
         self.assertNotIn("failedUri",src)

@@ -794,12 +794,13 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             holdNonessential(duration);artwork.trim(duration);
         }
         if(root!=null&&level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL){
-            // Previously this stopped video permanently, even with Home visible.
+            // The artwork cache and offscreen images have already been trimmed.
+            // A memory hint does not establish that the foreground decoder has
+            // stopped. Keep its surface and let the frame watchdog handle a real stall.
             videoWatchdog.pressure(android.os.SystemClock.elapsedRealtime(),30000L);
-            HardwareWallpaperPlayer current=hardwareVideo;
-            if(current!=null)recoverHardware(current,"critical memory pressure",true);
-            // A pending cached retry stays armed; don't cancel it on repeated trim events.
-            else if(video!=null)stopVideo();
+            if(hardwareVideo!=null&&foreground)Log.w("PowerLauncher","Critical memory pressure; retaining foreground video");
+            else if(!foreground&&(hardwareVideo!=null||video!=null))stopVideo();
+            // A pending cached retry stays armed.
         }
     }
     // Wallpaper-only mode changes only foreground chrome; the wallpaper surface stays attached.
@@ -1662,11 +1663,25 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     wallpaper(true);
                 }
             }else videoWatchdog.interruptStability();
-            if(poor){recoverHardware(current,"sustained low render throughput");return;}
-            if(++playbackSamples<=2||now-lastPlayingReport>=300000L){
-                lastPlayingReport=now;reportPlayback(current,"playing","");
+            // A moving decoder with inadequate throughput is not a decoder
+            // failure. Preserve playback while HA prepares a lower tier.
+            if(poor&&!busy&&!providerPending&&providerFallback==activeFallback&&providerFallback<2
+                &&now-lastRecoveryFetch>=RECOVERY_FETCH_INTERVAL_MS){
+                lastRecoveryFetch=now;
+                advanceFallbackTier(now);
+                Log.w("PowerLauncher","Preparing fallback without stopping active video: "+current.intervalSummary());
+                wallpaper(true);
             }
-        }catch(RuntimeException e){recoverHardware(current,"playback health unavailable");return;}
+            if(++playbackSamples<=2||now-lastPlayingReport>=(poor?60000L:300000L)){
+                lastPlayingReport=now;
+                reportPlayback(current,"playing",poor?"Low throughput: "+current.intervalSummary():"");
+            }
+        }catch(RuntimeException e){
+            // Diagnostics must never interrupt a moving wallpaper. The render
+            // watchdog remains responsible for actual decoder stalls.
+            videoWatchdog.interruptStability();
+            Log.w("PowerLauncher","Playback health sample unavailable",e);
+        }
         if(hardwareVideo==current)ui.postDelayed(playbackSample,30000L);
     }
 
@@ -1711,13 +1726,14 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(!memoryPressure&&videoWatchdog.canDowngrade(now)&&!busy
             &&now-lastRecoveryFetch>=RECOVERY_FETCH_INTERVAL_MS){
             lastRecoveryFetch=now;
-            if(providerFallback==activeFallback&&providerFallback<2){
-                providerFallback++;providerRetry=0;
-                videoWatchdog.fallbackRequested(now);
-                Log.w("PowerLauncher","Requesting temporary wallpaper quality tier "+providerFallback);
-            }
+            if(providerFallback==activeFallback&&providerFallback<2)advanceFallbackTier(now);
             wallpaper(true); // also revalidate a stale/missing cache at the final tier
         }
+    }
+    private void advanceFallbackTier(long now){
+        providerFallback++;providerRetry=0;
+        videoWatchdog.fallbackRequested(now);
+        Log.w("PowerLauncher","Requesting temporary wallpaper quality tier "+providerFallback);
     }
     private void playHardware(Uri source){
         final int token=++hardwareGeneration;
