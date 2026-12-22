@@ -43,7 +43,7 @@ final class HardwareWallpaperPlayer {
     private int inputCount,inputMax;
     private long inputTotal;
 
-    HardwareWallpaperPlayer(Context context, FrameLayout root, Callbacks callbacks){
+    HardwareWallpaperPlayer(Context context, FrameLayout root, ResourcePolicy.Profile profile, Callbacks callbacks){
         this.root=root;
         surface=new SurfaceView(context);
         surface.setFocusable(false);surface.setClickable(false);
@@ -58,7 +58,7 @@ final class HardwareWallpaperPlayer {
             }).setEnableDecoderFallback(true);
         DefaultLoadControl buffers=new DefaultLoadControl.Builder()
             .setBufferDurationsMs(1000,5000,250,500)
-            .setTargetBufferBytes(8*1024*1024).build();
+            .setTargetBufferBytes(profile.videoMb()*1024*1024).build();
         player=new ExoPlayer.Builder(context,renderers).setLoadControl(buffers).build();
         try{
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
