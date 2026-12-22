@@ -177,7 +177,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(POWERBACKDROP_UUID.equals(uuid))result.put("pending",true);
         return result;
     }
-    private Map<String, Object> getPluginWallpaper(String uuid, int fallback) {
+    private Map<String, Object> getPluginWallpaper(String uuid, int fallback, String knownPoster) {
         ResolveInfo provider = findWallpaperProvider(uuid);
         if (provider == null || provider.serviceInfo == null) {
             return providerUnavailable(uuid);
@@ -231,7 +231,13 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             if(chosen.getType()==4){
                 result.put("type","video");result.put("uri",chosen.getUri());
                 if(powerBackdrop)for(Wallpaper item:usable)if(item.getType()==0){
-                    result.put("bytes",loadContentUriImage(item.getUri()));break;
+                    String posterUri=item.getUri();
+                    result.put("posterUri",posterUri);
+                    // The cached video hash identifies its paired immutable
+                    // poster. On an unchanged assignment, avoid another read.
+                    if(!posterUri.equals(knownPoster)||!posterUri.matches("content://com[.]power[.]powerbackdrop[.]wallpapers/poster/[a-f0-9]{64}"))
+                        result.put("bytes",loadContentUriImage(posterUri));
+                    break;
                 }
             }else{
                 String uri=chosen.getUri();
@@ -473,6 +479,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private NativeLayout.Snapshot snapshot;
     private NativeArtwork artwork;
     private ResourcePolicy.Profile profile;
+    private final CodecModePolicy codecMode=new CodecModePolicy();
+    private String displayedPosterUri;
     private final ResourcePolicy resourcePolicy=new ResourcePolicy();
     private boolean deferredWatchForce;
     private FrameLayout root;
@@ -1457,7 +1465,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             "Choose local image","Choose local video","Choose slideshow images","Slideshow interval",
             checked("Time-based wallpaper",flag("time_based_wallpaper_enabled",false)),
             "Day hours / media","Night hours / media",checked("Play video wallpaper",flag("native_video_enabled",true)),
-            "Gradient fallback"
+            "Gradient fallback",checked("Experimental asynchronous decoder (Android 7–11)",flag("native_async_decoder",false))
         },i->{switch(i){
             case 0->sources();
             case 1->configureProvider();
@@ -1474,6 +1482,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 10->toggle("","native_video_enabled",true,()->{if(!flag("native_video_enabled",true))stopVideo();wallpaper(true);});
             case 11->choose("Gradient fallback",new String[]{"Midnight","Aurora","Ember","Black"},number("native_gradient",0),
                 n->{prefs.edit().putInt("native_gradient",n).apply();backgroundGradient();});
+            case 12->toggle("","native_async_decoder",false,()->{
+                codecMode.reset();
+                if(cachedBackdrop(activeUri)){String source=activeUri;stopVideo();play(source);}
+            });
         }});
     }
     private void backgroundGradient(){
@@ -1584,8 +1596,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(canRecoverCached(source)&&video==null&&hardwareVideo==null)play(source);
     };
     private boolean cachedBackdrop(String uri){
-        return uri!=null&&uri.startsWith("content://com.power.powerbackdrop.wallpapers/media/")
-            &&Uri.parse(uri).getLastPathSegment()!=null&&Uri.parse(uri).getLastPathSegment().matches("[a-f0-9]{64}");
+        String prefix="content://com.power.powerbackdrop.wallpapers/media/";
+        return uri!=null&&uri.startsWith(prefix)&&uri.substring(prefix.length()).matches("[a-f0-9]{64}");
     }
     private boolean canRecoverCached(String source){
         return foreground&&!closed&&root!=null&&flag("native_video_enabled",true)
@@ -1680,10 +1692,12 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(hardwareVideo!=failed)return;
         String source=activeUri;
         try{reportPlayback(failed,"failed",reason);}catch(RuntimeException ignored){}
+        boolean compatibilityRetry=!memoryPressure&&codecMode.reject(failed.experimentalAsync());
+        if(compatibilityRetry)Log.w("PowerLauncher","Experimental asynchronous codec failed; using Media3 default");
         hardwareVideo=null;
         try{failed.release();}catch(RuntimeException e){Log.w("PowerLauncher","Decoder release",e);}
         stopVideo();
-        recoverCachedSource(source,reason,memoryPressure);
+        recoverCachedSource(source,reason,memoryPressure||compatibilityRetry);
     }
     private void recoverCachedSource(String source,String reason,boolean memoryPressure){
         if(!canRecoverCached(source))return;
@@ -1707,8 +1721,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void playHardware(Uri source){
         final int token=++hardwareGeneration;
+        boolean forceAsync=codecMode.forceAsync(flag("native_async_decoder",false),Build.VERSION.SDK_INT);
         try{
-            hardwareVideo=new HardwareWallpaperPlayer(this,root,profile,new HardwareWallpaperPlayer.Callbacks(){
+            hardwareVideo=new HardwareWallpaperPlayer(this,root,profile,forceAsync,new HardwareWallpaperPlayer.Callbacks(){
                 public void firstFrame(){
                     // Callbacks from a released decoder must not affect another
                     // decoder even if it is playing the exact same URI.
@@ -1738,7 +1753,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             else {
                 Log.w("PowerLauncher","Hardware player unavailable",e);
                 stopVideo();
-                recoverCachedSource(source.toString(),"player initialization failed",false);
+                recoverCachedSource(source.toString(),"player initialization failed",codecMode.reject(forceAsync));
             }
         }
     }
@@ -1807,10 +1822,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         int target=Math.min(width,1920);
         boolean allowVideo=flag("native_video_enabled",true);
         // Cancel playback immediately when the selected source changes.
-        if(!same){stopVideo();activeUri=null;providerFallback=0;activeFallback=0;videoWatchdog.clearAssignment();}
+        if(!same){stopVideo();activeUri=null;displayedPosterUri=null;providerFallback=0;activeFallback=0;videoWatchdog.clearAssignment();}
         int fallback=providerFallback,previousFallback=activeFallback;
+        String knownPoster=same&&hasPoster?displayedPosterUri:null;
         walls.execute(()->{
-            Bitmap bitmap=null;String uri=null;boolean success=false,waiting=false,confirmedStill=false,confirmedVideo=false;int actualFallback=previousFallback;
+            Bitmap bitmap=null;String uri=null,decodedPoster=null;boolean success=false,waiting=false,confirmedStill=false,confirmedVideo=false;int actualFallback=previousFallback;
             try{
                 if(uuid.isEmpty()){
                     if(same&&!force&&(hasPoster||previousUri!=null)){uri=previousUri;success=true;}
@@ -1826,10 +1842,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     File cached=saved.isFile()?saved:new File(docs,"wallpaper_plugin");
                     if(cached.isFile()&&(!hasPoster||!same)){
                         Bitmap previous=decode(null,cached.getPath(),target);
-                        ui.post(()->{if(id==revision&&foreground&&previous!=null)poster.setImageBitmap(previous);});
+                        ui.post(()->{if(id==revision&&foreground&&previous!=null){poster.setImageBitmap(previous);displayedPosterUri=null;}});
                     }
                     if(force||!cached.exists()||!same){
-                        Map<String,Object> result=getPluginWallpaper(uuid,fallback);
+                        Map<String,Object> result=getPluginWallpaper(uuid,fallback,saved.isFile()?knownPoster:null);
                         if(result.get("fallback") instanceof Number n)actualFallback=n.intValue();
                         waiting=Boolean.TRUE.equals(result.get("pending"));
                         if("video".equals(result.get("type"))&&result.get("uri") instanceof String source&&!source.startsWith("file:")){
@@ -1837,16 +1853,18 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                             confirmedVideo=!waiting&&result.get("fallback") instanceof Number;
                         }
                         if(result.get("bytes") instanceof byte[] bytes&&bytes.length>0){
+                            String returnedPoster=result.get("posterUri") instanceof String p?p:null;
                             // Skip redundant decoding when the same provider image is already displayed.
                             boolean identical=hasPoster&&same&&saved.isFile()
-                                && sameBytes(saved,bytes);
-                            if(identical){success=true;confirmedStill=!waiting&&"image".equals(result.get("type"));}
+                                && (returnedPoster==null||returnedPoster.equals(knownPoster))&&sameBytes(saved,bytes);
+                            if(identical){decodedPoster=returnedPoster;success=true;confirmedStill=!waiting&&"image".equals(result.get("type"));}
                             else{
                                 bitmap=decode(bytes,null,target);
                                 if(bitmap!=null){
                                     File tmp=new File(saved.getPath()+".tmp");
                                     try(FileOutputStream out=new FileOutputStream(tmp)){out.write(bytes);}
                                     if(!tmp.renameTo(saved))tmp.delete();
+                                    decodedPoster=returnedPoster;
                                     success=true;confirmedStill=!waiting&&"image".equals(result.get("type"));
                                 }
                             }
@@ -1858,15 +1876,16 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                 Log.w("PowerLauncher","Wallpaper unavailable",e);
                 if(POWERBACKDROP_UUID.equals(uuid)){waiting=true;if(uri==null)uri=previousUri;}
             }
-            Bitmap result=bitmap;String source=uri;boolean ok=success, retry=waiting,
+            Bitmap result=bitmap;String source=uri,posterToken=decodedPoster;boolean ok=success, retry=waiting,
                 stillOnly=confirmedStill,videoConfirmed=confirmedVideo;int deliveredFallback=actualFallback;
             ui.post(()->{
                 busy=false;if(closed||!foreground){pending=true;return;}
                 if(id==revision){
                     if(stillOnly||(result!=null&&source==null&&!retry)){
-                        stopVideo();activeUri=null;providerFallback=0;activeFallback=0;videoWatchdog.clearAssignment();
+                        stopVideo();activeUri=null;displayedPosterUri=null;providerFallback=0;activeFallback=0;videoWatchdog.clearAssignment();
                     }
-                    if(result!=null)poster.setImageBitmap(result);
+                    if(result!=null){poster.setImageBitmap(result);displayedPosterUri=posterToken;}
+                    else if(posterToken!=null)displayedPosterUri=posterToken;
                     if(source!=null){
                         // Only a successful provider video response acknowledges
                         // a quality request. A pending or reused cache does not.
