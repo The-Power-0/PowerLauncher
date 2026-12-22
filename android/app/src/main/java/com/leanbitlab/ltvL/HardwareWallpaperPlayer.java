@@ -14,6 +14,8 @@ import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DecoderCounters;
+import androidx.media3.datasource.ContentDataSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -34,6 +36,13 @@ final class HardwareWallpaperPlayer {
     final SurfaceView surface;
     private final ExoPlayer player;
     private final FrameLayout root;
+    private final Context context;
+    private final boolean experimentalAsync;
+    private int videoWidth,videoHeight;
+    private float pixelRatio=1f;
+    private final android.view.View.OnLayoutChangeListener rootSizeChanged=(view,l,t,r,b,ol,ot,or_,ob)->{
+        if(r-l!=or_-ol||b-t!=ob-ot)layoutSurface();
+    };
     private final long start=SystemClock.elapsedRealtime(),cpuStart=android.os.Process.getElapsedCpuTime();
     private long firstFrameMs=-1;
     private String decoder="";
@@ -43,8 +52,8 @@ final class HardwareWallpaperPlayer {
     private int inputCount,inputMax;
     private long inputTotal;
 
-    HardwareWallpaperPlayer(Context context, FrameLayout root, ResourcePolicy.Profile profile, Callbacks callbacks){
-        this.root=root;
+    HardwareWallpaperPlayer(Context context, FrameLayout root, ResourcePolicy.Profile profile, boolean experimentalAsync, Callbacks callbacks){
+        this.root=root;this.context=context.getApplicationContext();this.experimentalAsync=experimentalAsync;
         surface=new SurfaceView(context);
         surface.setFocusable(false);surface.setClickable(false);
         surface.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -56,6 +65,7 @@ final class HardwareWallpaperPlayer {
                 for(var info:candidates)if(info.hardwareAccelerated)hardware.add(info);
                 return hardware;
             }).setEnableDecoderFallback(true);
+        if(experimentalAsync)renderers.forceEnableMediaCodecAsynchronousQueueing();
         DefaultLoadControl buffers=new DefaultLoadControl.Builder()
             .setBufferDurationsMs(1000,5000,250,500)
             .setTargetBufferBytes(profile.videoMb()*1024*1024).build();
@@ -90,27 +100,39 @@ final class HardwareWallpaperPlayer {
 
     void start(Uri uri){
         root.addView(surface,0,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        root.addOnLayoutChangeListener(rootSizeChanged);
         player.setVideoSurfaceView(surface);
-        player.setMediaItem(MediaItem.fromUri(uri));
+        // Only a verified PowerBackdrop content URI reaches this engine.
+        // ContentDataSource reads a provider-backed file descriptor; it never
+        // copies the entire MP4 into the launcher or opens a network socket.
+        player.setMediaSource(new ProgressiveMediaSource.Factory(()->new ContentDataSource(context))
+            .createMediaSource(MediaItem.fromUri(uri)));
         player.prepare();
         player.play();
     }
 
-    private void resize(int width,int height,float pixelRatio){
-        if(released||width<=0||height<=0||width>4096||height>4096||fixedWidth==width&&fixedHeight==height)return;
-        fixedWidth=width;fixedHeight=height;
-        int rw=root.getWidth(),rh=root.getHeight();
-        if(rw>0&&rh>0){
-            // Centre-crop to match the poster; physical video buffer remains at
-            // the decoded resolution even if Fire OS renders UI at 1080p.
-            double aspect=(double)width*Math.max(.1f,pixelRatio)/height;
-            int vw=rw,vh=rh;
-            if((double)rw/rh>aspect)vh=(int)Math.ceil(rw/aspect);
-            else vw=(int)Math.ceil(rh*aspect);
-            surface.setLayoutParams(new FrameLayout.LayoutParams(vw,vh,Gravity.CENTER));
+    private void resize(int width,int height,float ratio){
+        if(released||width<=0||height<=0||width>4096||height>4096)return;
+        videoWidth=width;videoHeight=height;pixelRatio=ratio;
+        layoutSurface();
+        if(fixedWidth!=width||fixedHeight!=height){
+            fixedWidth=width;fixedHeight=height;
+            surface.getHolder().setFixedSize(width,height);
         }
-        surface.getHolder().setFixedSize(width,height);
     }
+    private void layoutSurface(){
+        if(released||videoWidth<=0||videoHeight<=0)return;
+        int rw=root.getWidth(),rh=root.getHeight();
+        if(rw<=0||rh<=0)return;
+        double aspect=(double)videoWidth*Math.max(.1f,pixelRatio)/videoHeight;
+        int vw=rw,vh=rh;
+        if((double)rw/rh>aspect)vh=(int)Math.ceil(rw/aspect);
+        else vw=(int)Math.ceil(rh*aspect);
+        android.view.ViewGroup.LayoutParams existing=surface.getLayoutParams();
+        if(existing!=null&&existing.width==vw&&existing.height==vh)return;
+        surface.setLayoutParams(new FrameLayout.LayoutParams(vw,vh,Gravity.CENTER));
+    }
+    boolean experimentalAsync(){return experimentalAsync;}
 
     int renderedFrames(){
         DecoderCounters counters=player.getVideoDecoderCounters();
@@ -167,7 +189,7 @@ final class HardwareWallpaperPlayer {
 
     void release(){
         if(released)return;
-        released=true;
+        released=true;root.removeOnLayoutChangeListener(rootSizeChanged);
         try{try{player.clearVideoSurfaceView(surface);}finally{player.release();}}
         finally{root.removeView(surface);}
     }

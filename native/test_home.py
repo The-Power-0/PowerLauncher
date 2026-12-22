@@ -39,6 +39,17 @@ class NativeHome(unittest.TestCase):
         self.assertIn("holdNonessential(ResourcePolicy.PACKAGE_QUIET_MS)",src)
         self.assertIn("if(quietRemaining()>0)",src)
         self.assertIn("THREAD_PRIORITY_BACKGROUND",(java/"BackgroundWorkers.java").read_text())
+    def test_codec_mode_policy(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"CodecModePolicy.java"),"native/CodecModePolicyTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.CodecModePolicyTest"],check=True)
+        player=(java/"HardwareWallpaperPlayer.java").read_text()
+        self.assertIn("forceEnableMediaCodecAsynchronousQueueing()",player)
+        self.assertIn("new ContentDataSource(context)",player)
+        self.assertIn("removeOnLayoutChangeListener(rootSizeChanged)",player)
+        self.assertIn("codecMode.reject(failed.experimentalAsync())",src)
+        self.assertIn("if(!posterUri.equals(knownPoster)||",src)
+        self.assertIn("uri.substring(prefix.length()).matches",src)
     def test_components(self):
         attr="{http://schemas.android.com/apk/res/android}"
         manifest=ET.parse(app/"AndroidManifest.xml")
@@ -75,7 +86,7 @@ class NativeHome(unittest.TestCase):
     def test_powerbackdrop_video_contract(self):
         self.assertIn('com.power.powerbackdrop".equals(provider.serviceInfo.packageName)',src)
         self.assertIn('service.getPreferences()',src)
-        self.assertIn('result.put("bytes",loadContentUriImage(item.getUri()))',src)
+        self.assertIn('result.put("bytes",loadContentUriImage(posterUri))',src)
         self.assertIn('providerRetry<48',src)
         self.assertIn('player.setLooping(true);player.setVolume(0,0)',src)
         self.assertIn('MEDIA_INFO_VIDEO_RENDERING_START',src)

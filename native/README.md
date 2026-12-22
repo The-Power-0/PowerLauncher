@@ -1,4 +1,4 @@
-# Native launcher 0.9.10 beta
+# Native launcher 0.9.11 beta
 
 The active Android build includes only the native launcher, screensaver, refresh receiver and vendored Projectivy provider API. Flutter-era files are retained as reference and legacy data remains readable. No Flutter SDK is needed to build. Online sources and in-app updates are deliberately out of scope.
 
@@ -50,3 +50,9 @@ Run python3 native/test_home.py for static and SQL schema checks; use native/ver
 - Compare `adb shell dumpsys SurfaceFlinger` and gfxinfo while Home shows its grid and while wallpaper-only mode is active. Verify the live surface stays attached and the configured gradient reappears on a failed/static wallpaper.
 - While idle, install an app or let Watch Next refresh. On wake, check deferred app and Watch Next updates, focus restoration, navigation, and artwork. In-flight work may finish, but hidden sections do not rebuild until wake.
 - Verify app icon transparency, static wallpaper, gradient and every appearance preset. This release avoids duplicate bitmap/status assignments without changing the existing theme.
+
+## Native playback tuning (0.9.11)
+- The hardware wallpaper engine uses Media3's content-only progressive data source with the existing read-only, revision-checked provider descriptor. The plugin already downloads and validates media before atomic activation; no new plugin is needed.
+- Wallpaper & PowerBackdrop settings includes "Experimental asynchronous decoder (Android 7–11)". The experiment is off by default, and Android 12+ continues to use Media3 defaults. A decoder failure or watchdog recovery while forced asynchronous queueing is active disables the override for the remainder of the activity session; toggling the setting resets this guard. Critical memory pressure alone does not disable it.
+- Compare cold start, rendered/dropped frames, input delays, memory and decoder restarts on each stick with the experiment off and on. Run `native/inspect_playback.sh SERIAL` at equivalent points in each run; some diagnostics may be unavailable on Fire OS.
+- Verify unchanged video assignment does not reload the paired poster; a changed revision updates it. Test provider unavailability, video-to-static, source switching, display resizing and repeated loops. Compatible repeat-one loops retain the existing player; switching a different revision still releases the old decoder before preparing the next.
