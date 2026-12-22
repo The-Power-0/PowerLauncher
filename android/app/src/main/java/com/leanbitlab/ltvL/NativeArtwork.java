@@ -61,7 +61,7 @@ final class NativeArtwork {
         slots.removeIf(s->s.view()==v);
         if(key==null||key.isEmpty()) {v.setImageDrawable(null);return;}
         Bitmap bitmap=cache.get(key);
-        if(bitmap!=null)v.setImageBitmap(bitmap);else v.setImageDrawable(null);
+        if(bitmap!=null)setBitmap(v,bitmap);else if(v.getDrawable()!=null)v.setImageDrawable(null);
         slots.add(new Slot(v,key,remote));
         request();
     }
@@ -125,11 +125,15 @@ final class NativeArtwork {
             }
             if((view.getDrawable()!=null&&!stale.contains(s.key()))||failed.contains(s.key()))continue;
             Bitmap existing=cache.get(s.key());
-            if(existing!=null) {view.setImageBitmap(existing);continue;}
+            if(existing!=null) {setBitmap(view,existing);continue;}
             if(flight.contains(s.key()))continue;
             if(s.remote()?networkCount>=1:localCount>=workers)continue;
             launch(s);
         }
+    }
+    private static void setBitmap(ImageView view,Bitmap bitmap){
+        if(view.getDrawable() instanceof android.graphics.drawable.BitmapDrawable current&&current.getBitmap()==bitmap)return;
+        view.setImageBitmap(bitmap);
     }
     private void launch(Slot slot) {
         String key=slot.key(); boolean remote=slot.remote();
@@ -151,8 +155,8 @@ final class NativeArtwork {
                         if(value.stamp()!=null)systemStamps.put(key,value.stamp());
                         else systemStamps.remove(key);
                         // Replace every attached copy. Offscreen copies will pick up the new cache.
-                        for(Slot s:slots)if(key.equals(s.key()))
-                            s.view().setImageBitmap(active&&s.view().getGlobalVisibleRect(bounds)?value.bitmap():null);
+                        for(Slot s:slots)if(key.equals(s.key())&&active&&s.view().isShown()&&s.view().getGlobalVisibleRect(bounds))
+                            setBitmap(s.view(),value.bitmap());
                     }
                 }
                 request();

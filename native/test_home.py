@@ -136,6 +136,15 @@ class NativeHome(unittest.TestCase):
             subprocess.run(["java","-cp",out,"com.omeda.arc.HomeIdlePolicyTest"],check=True)
         enter=src.split("private void enterWallpaperOnly(){",1)[1].split("private void exitWallpaperOnly(){",1)[0]
         leave=src.split("private void exitWallpaperOnly(){",1)[1].split("@Override public void onWindowFocusChanged",1)[0]
+        self.assertIn("artwork.active(false)",enter)
+        self.assertIn("ui.removeCallbacks(watchPoll)",enter)
+        self.assertIn("artwork.active(foreground)",leave)
+        self.assertIn("groupsRenderDeferred",leave)
+        self.assertIn("watchRenderDeferred",leave)
+        self.assertIn("if(wallpaperOnly){deferredWatchForce|=force;return;}",src)
+        self.assertIn("root.setBackground(shown?null:fallbackGradient)",src)
+        self.assertIn("if(!sample.surfaceReady())showVideoFrame(false)",src)
+        self.assertIn("current.getBitmap()==bitmap",art)
         self.assertIn("scroll.setVisibility(View.INVISIBLE)",enter)
         self.assertIn("shade.setVisibility(View.INVISIBLE)",enter)
         self.assertIn("FOCUS_BLOCK_DESCENDANTS",enter)
