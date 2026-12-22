@@ -57,8 +57,8 @@ android {
         compileSdk 36
         minSdkVersion 24
         targetSdk 35
-        versionCode 907
-        versionName "0.9.7-beta"
+        versionCode 908
+        versionName "0.9.8-beta"
     }
 
     signingConfigs {

@@ -60,6 +60,7 @@ final class HardwareWallpaperPlayer {
             .setBufferDurationsMs(1000,5000,250,500)
             .setTargetBufferBytes(8*1024*1024).build();
         player=new ExoPlayer.Builder(context,renderers).setLoadControl(buffers).build();
+        try{
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true).build());
@@ -81,6 +82,10 @@ final class HardwareWallpaperPlayer {
                 if(!released)callbacks.failure(error.getErrorCodeName());
             }
         });
+        }catch(RuntimeException e){
+            try{player.release();}catch(RuntimeException releaseError){e.addSuppressed(releaseError);}
+            throw e;
+        }
     }
 
     void start(Uri uri){
@@ -113,18 +118,29 @@ final class HardwareWallpaperPlayer {
         counters.ensureUpdated();return counters.renderedOutputBufferCount;
     }
 
+    record Progress(int frames,long position,boolean surfaceReady,boolean playing,boolean buffering) {}
+    Progress progress(){
+        return new Progress(renderedFrames(),player.getCurrentPosition(),
+            surface.getHolder().getSurface().isValid(),player.isPlaying(),player.getPlaybackState()==Player.STATE_BUFFERING);
+    }
+    void resumeIfPaused(){
+        if(!released&&player.getPlaybackState()==Player.STATE_READY&&!player.getPlayWhenReady())player.play();
+    }
+
     void navigation(long delay){
         if(delay<0||delay>10000||inputCount>=1000000)return;
         inputCount++;inputTotal+=delay;inputMax=Math.max(inputMax,(int)delay);
     }
-    boolean underperforming(){
+    boolean underperforming(boolean eligible){
         DecoderCounters counters=player.getVideoDecoderCounters();
         Format format=player.getVideoFormat();
-        if(counters==null||format==null||firstFrameMs<0)return false;
+        if(counters==null||format==null||firstFrameMs<0){health.reset();return false;}
         counters.ensureUpdated();
         return health.observe(counters.renderedOutputBufferCount,counters.droppedBufferCount,
-            SystemClock.elapsedRealtime()-firstFrameMs,Math.round(format.frameRate));
+            SystemClock.elapsedRealtime()-firstFrameMs,Math.round(format.frameRate),eligible);
     }
+
+    boolean healthySample(){return health.healthy();}
 
     JSONObject snapshot(String revision,String state,String reason){
         JSONObject data=new JSONObject();

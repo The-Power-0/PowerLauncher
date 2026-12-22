@@ -1,4 +1,4 @@
-# Native launcher 0.9.7 beta
+# Native launcher 0.9.8 beta
 
 The active Android build includes only the native launcher, screensaver, refresh receiver and vendored Projectivy provider API. Flutter-era files are retained as reference and legacy data remains readable. No Flutter SDK is needed to build. Online sources and in-app updates are deliberately out of scope.
 
@@ -33,3 +33,10 @@ Run python3 native/test_home.py for static and SQL schema checks; use native/ver
 - Test 30 minutes looping, while navigating and in wallpaper-only mode, then launch PowerPlay and return. Check no HDMI mode change and no decoder when Home is paused.
 - Verify an older HA/plugin delivers AVC, no network retains the cached video, unsupported HEVC falls back, a changed assignment resets downgrades, and other providers/local videos still play.
 - Target under 1% dropped frames and responsive D-pad. Renderer counts are not physical display verification. Logcat: `adb logcat -d -s PowerLauncher PowerBackdrop`.
+
+## Recovery device regression (0.9.8)
+- Set Living Room to HEVC 4K60 and the Lite devices to HEVC 1080p60. Let each finish preparing; verify hardware decoder name and frame counts.
+- While Home is visible, install/update PowerCast or another APK. Exercise memory pressure (where supported: `adb shell am send-trim-memory com.power.powerlauncher RUNNING_CRITICAL`). Verify video resumes automatically, including with the launcher chrome hidden. Temporary poster display is expected during decoder restart.
+- Launch a full-screen video app, return to Home, then repeat after sleep/wake and a network interruption. Verify the locally cached loop starts without waiting for HA and no decoder stays allocated while Home is paused.
+- Force repeated decoder interruptions; verify retry delay is bounded, lower tiers are only requested after repeated non-transient failures, the last tier keeps retrying, and stable playback eventually retries the preferred quality. Change the selected wallpaper during recovery and confirm no callbacks restore the old assignment.
+- Keep HA unavailable during recovery and confirm diagnostics do not delay playback. Restore connectivity and check that pending provider work completes.
