@@ -1,4 +1,4 @@
-# Native launcher 0.9.11 beta
+# Native launcher 0.9.12 beta
 
 The active Android build includes only the native launcher, screensaver, refresh receiver and vendored Projectivy provider API. Flutter-era files are retained as reference and legacy data remains readable. No Flutter SDK is needed to build. Online sources and in-app updates are deliberately out of scope.
 
@@ -42,7 +42,7 @@ Run python3 native/test_home.py for static and SQL schema checks; use native/ver
 - Keep HA unavailable during recovery and confirm diagnostics do not delay playback. Restore connectivity and check that pending provider work completes.
 
 ## Resource profiles (0.9.9)
-- Lite / Android low-RAM: 4 MiB artwork cache, one local artwork worker, 4 MiB Media3 target buffer, smaller artwork. 4K Plus: 8 MiB artwork cache, two workers, 8 MiB video target. Unknown devices retain the standard budget.
+- Lite / Android low-RAM: 4 MiB artwork cache, one local artwork worker, 4 MiB Media3 target buffer, smaller artwork. 4K Plus at 0.9.9: 8 MiB artwork cache, two workers, 8 MiB video target (increased to 12 MiB in 0.9.12). Unknown devices retain the standard budget.
 - Install/update apps while playing video, verify the existing artwork stays visible, package events settle for seven seconds before metadata refresh, and fresh icons appear afterwards. Android may deliver package events only after installation; this is not an installer-wide lock.
 - Signal memory pressure and verify artwork does not immediately refill; foreground recovery is automatic after the 15/30-second grace period. Keep the same wallpaper and compare PSS and frame counts against 0.9.8. These are starting budgets, not measured optimal values.
 
@@ -56,3 +56,9 @@ Run python3 native/test_home.py for static and SQL schema checks; use native/ver
 - Wallpaper & PowerBackdrop settings includes "Experimental asynchronous decoder (Android 7–11)". The experiment is off by default, and Android 12+ continues to use Media3 defaults. A decoder failure or watchdog recovery while forced asynchronous queueing is active disables the override for the remainder of the activity session; toggling the setting resets this guard. Critical memory pressure alone does not disable it.
 - Compare cold start, rendered/dropped frames, input delays, memory and decoder restarts on each stick with the experiment off and on. Run `native/inspect_playback.sh SERIAL` at equivalent points in each run; some diagnostics may be unavailable on Fire OS.
 - Verify unchanged video assignment does not reload the paired poster; a changed revision updates it. Test provider unavailability, video-to-static, source switching, display resizing and repeated loops. Compatible repeat-one loops retain the existing player; switching a different revision still releases the old decoder before preparing the next.
+
+## Playback continuity (0.9.12)
+- On recognized 4K Plus devices that are not flagged low-RAM, the 12 MiB compressed-buffer target and 3–8 second buffering window replace the earlier 8 MiB target and 1–5 second window; other profiles retain their previous limits. The new tuning still requires physical A/B validation.
+- Keep 4K60 assigned and watch several loops while installing an app or exercising memory pressure. A memory notification now trims nonessential artwork and grants a recovery grace period without releasing the foreground decoder. Actual frame stalls and codec errors still recover.
+- Verify that three consecutive eligible poor-throughput windows can request a temporary lower-quality rendition without stopping the current video while the new one is being prepared. One healthy window resets the streak. Verify actual stalled frames still trigger the independent watchdog.
+- In `adb logcat -d -s PowerLauncher PowerBackdrop`, compare buffering start/end, loop transition, interval FPS/drops, memory hints, decoder errors and retry messages. Correlate with the event time and current device quality. The current backend accepts low-throughput status without schema changes.

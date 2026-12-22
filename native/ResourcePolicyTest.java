@@ -5,7 +5,9 @@ public final class ResourcePolicyTest {
         var lite=ResourcePolicy.profile("aftss",false);
         check(lite.artworkMb()==4&&lite.artworkWorkers()==1&&lite.videoMb()==4);
         var plus=ResourcePolicy.profile("AFTMA08C15",false);
-        check(plus.artworkMb()==8&&plus.videoMb()==8&&plus.artworkWorkers()==2);
+        check(plus.artworkMb()==8&&plus.videoMb()==12&&plus.artworkWorkers()==2);
+        check(plus.minBufferMs()==3000&&plus.maxBufferMs()==8000&&plus.startupBufferMs()==500&&plus.rebufferMs()==1000);
+        check(lite.minBufferMs()==1000&&lite.maxBufferMs()==5000);
         check(ResourcePolicy.profile("unknown",false).artworkMb()==12);
         check(ResourcePolicy.profile("unknown",true).artworkMb()==4);
         check(ResourcePolicy.profile(null,false).videoMb()==8);
