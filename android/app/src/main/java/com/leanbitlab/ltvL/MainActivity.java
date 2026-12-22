@@ -459,19 +459,22 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         }
     }
 
-        private final ExecutorService data = Executors.newSingleThreadExecutor();
+        private final ExecutorService data = Executors.newSingleThreadExecutor(BackgroundWorkers.factory("layout"));
     private final ExecutorService walls = Executors.newSingleThreadExecutor();
     // Diagnostic delivery must never delay cached playback or provider refresh.
     private final ExecutorService wallReports = new java.util.concurrent.ThreadPoolExecutor(
         1,1,0L,TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1),
-        new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
-    private final ExecutorService watchWork = Executors.newSingleThreadExecutor();
+        BackgroundWorkers.factory("reports"),new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    private final ExecutorService watchWork = Executors.newSingleThreadExecutor(BackgroundWorkers.factory("watch"));
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences legacy,prefs;
     private NativeAppearance appearance;
     private NativeLayout layout;
     private NativeLayout.Snapshot snapshot;
     private NativeArtwork artwork;
+    private ResourcePolicy.Profile profile;
+    private final ResourcePolicy resourcePolicy=new ResourcePolicy();
+    private boolean deferredWatchForce;
     private FrameLayout root;
     private View shade;
     private LinearLayout body,bar,home,watchArea,groupsArea;
@@ -533,15 +536,22 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         pendingAppArtwork.add("app:"+pkg);
         dirty=true;packageLayoutDirty=true;
         // Component aliases may be enabled and disabled in separate calls on older Fire OS.
+        holdNonessential(ResourcePolicy.PACKAGE_QUIET_MS);
         scheduleArtworkCheck(300);
+    }
+    private long quietRemaining(){return resourcePolicy.remaining(android.os.SystemClock.elapsedRealtime());}
+    private void holdNonessential(long duration){
+        resourcePolicy.hold(android.os.SystemClock.elapsedRealtime(),duration);
+        if(artwork!=null)artwork.hold(duration);
     }
     private void scheduleArtworkCheck(long delay){
         if(closed||!foreground)return;
         ui.removeCallbacks(appArtworkCheck);
-        ui.postDelayed(appArtworkCheck,delay);
+        ui.postDelayed(appArtworkCheck,Math.max(delay,quietRemaining()));
     }
     private void checkAppArtwork(){
         if(closed||!foreground||artwork==null)return;
+        if(quietRemaining()>0){scheduleArtworkCheck(0);return;}
         if(packageLayoutDirty){packageLayoutDirty=false;reload();}
         for(String key:pendingAppArtwork)artwork.invalidate(key);
         pendingAppArtwork.clear();
@@ -643,7 +653,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         home.addView(watchArea,-1,-2);home.addView(groupsArea,-1,-2);
         scroll.addView(home,-1,-2);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(body,-1,-1);setContentView(root);
-        artwork=new NativeArtwork(home,this::decodeArtwork);
+        android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        profile=ResourcePolicy.profile(Build.MODEL,am!=null&&am.isLowRamDevice());
+        Log.i("PowerLauncher","Resource profile: "+profile.name());
+        artwork=new NativeArtwork(home,this::decodeArtwork,profile);
         root.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->artwork.request());
         home.getViewTreeObserver().addOnScrollChangedListener(()->artwork.request());
         createHeader();
@@ -743,7 +756,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             resumeCachedVideo();
             wallpaper(pending||providerPending||poster.getDrawable()==null||System.currentTimeMillis()-prefs.getLong("lastFetch",0)>1800000);
         }
-        if(dirty||snapshot==null){packageLayoutDirty=false;reload();}
+        if(snapshot==null||(dirty&&quietRemaining()==0)){packageLayoutDirty=false;reload();}
+        else if(dirty)packageLayoutDirty=true;
         scheduleArtworkCheck(0);
         refreshWatch(false);
     }
@@ -765,7 +779,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
-        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&artwork!=null)artwork.trim();
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&artwork!=null){
+            long duration=level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                ?ResourcePolicy.CRITICAL_QUIET_MS:ResourcePolicy.MEMORY_QUIET_MS;
+            holdNonessential(duration);artwork.trim(duration);
+        }
         if(root!=null&&level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL){
             // Previously this stopped video permanently, even with Home visible.
             videoWatchdog.pressure(android.os.SystemClock.elapsedRealtime(),30000L);
@@ -1233,6 +1251,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void refreshWatch(boolean force){
         ui.removeCallbacks(watchPoll);
         if(!foreground||closed)return;
+        if(quietRemaining()>0){
+            deferredWatchForce|=force;
+            ui.postDelayed(watchPoll,quietRemaining());return;
+        }
+        force|=deferredWatchForce;deferredWatchForce=false;
         if(force)artwork.retryFailures();
         if(!flag("show_watch_next_section",false)||Build.VERSION.SDK_INT<26){
             watchGeneration++;rawNext=Collections.emptyList();renderWatch(true);return;
@@ -1248,10 +1271,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                 watchBusy=false;
                 if(closed)return;
                 if(version==watchGeneration&&foreground&&flag("show_watch_next_section",false)){
-                    rawNext=new ArrayList<>(result);lastWatch=System.currentTimeMillis();renderWatch(false);
+                    rawNext=new ArrayList<>(result);lastWatch=System.currentTimeMillis();
+                    if(quietRemaining()==0)renderWatch(false);
                 }
                 if(watchPending){watchPending=false;refreshWatch(true);}
-                else if(foreground&&flag("show_watch_next_section",false))ui.postDelayed(watchPoll,300000);
+                else if(foreground&&flag("show_watch_next_section",false))ui.postDelayed(watchPoll,quietRemaining()>0?quietRemaining():300000);
             });
         });
     }
@@ -1389,8 +1413,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private NativeArtwork.Result decodeArtwork(String key){
         if(key.startsWith("poster:")){
             String path=key.substring(7);
-            if(path.startsWith("content://"))return new NativeArtwork.Result(contentBitmap(path,560),null);
-            if(path.startsWith("https://")||path.startsWith("http://"))return new NativeArtwork.Result(decode(downloadImage(path),null,560),null);
+            if(path.startsWith("content://"))return new NativeArtwork.Result(contentBitmap(path,profile.posterWidth()),null);
+            if(path.startsWith("https://")||path.startsWith("http://"))return new NativeArtwork.Result(decode(downloadImage(path),null,profile.posterWidth()),null);
             return null;
         }
         if(!key.startsWith("app:"))return null;
@@ -1405,7 +1429,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             NativeAppArtwork.Source source=NativeAppArtwork.resolve(pm,pkg);
             if(source==null)return null;
             Drawable icon=NativeAppArtwork.load(pm,source);
-            int h=180,w=Math.max(1,Math.min(360,h*Math.max(1,icon.getIntrinsicWidth())/Math.max(1,icon.getIntrinsicHeight())));
+            int h=profile.appArtHeight(),w=Math.max(1,Math.min(h*2,h*Math.max(1,icon.getIntrinsicWidth())/Math.max(1,icon.getIntrinsicHeight())));
             b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
             icon.setBounds(0,0,w,h);icon.draw(new Canvas(b));
             return new NativeArtwork.Result(b,source.stamp());
@@ -1656,7 +1680,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void playHardware(Uri source){
         final int token=++hardwareGeneration;
         try{
-            hardwareVideo=new HardwareWallpaperPlayer(this,root,new HardwareWallpaperPlayer.Callbacks(){
+            hardwareVideo=new HardwareWallpaperPlayer(this,root,profile,new HardwareWallpaperPlayer.Callbacks(){
                 public void firstFrame(){
                     // Callbacks from a released decoder must not affect another
                     // decoder even if it is playing the exact same URI.

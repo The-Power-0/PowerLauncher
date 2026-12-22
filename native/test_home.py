@@ -31,6 +31,14 @@ class NativeHome(unittest.TestCase):
         self.assertIn("all.protectedAll=true",layout)
         self.assertIn('getDir("flutter",0)',src)
         db.close()
+    def test_resource_policy(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"ResourcePolicy.java"),"native/ResourcePolicyTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.ResourcePolicyTest"],check=True)
+        self.assertIn("invalidatedFlight.addAll(flight)",art)
+        self.assertIn("holdNonessential(ResourcePolicy.PACKAGE_QUIET_MS)",src)
+        self.assertIn("if(quietRemaining()>0)",src)
+        self.assertIn("THREAD_PRIORITY_BACKGROUND",(java/"BackgroundWorkers.java").read_text())
     def test_components(self):
         attr="{http://schemas.android.com/apk/res/android}"
         manifest=ET.parse(app/"AndroidManifest.xml")
@@ -48,8 +56,8 @@ class NativeHome(unittest.TestCase):
         self.assertIn("PackageManager.GET_META_DATA",src)
         self.assertIn("old.stopPlayback()",src)
     def test_bounded_artwork(self):
-        self.assertIn("12*1024*1024",art)
-        self.assertIn("networkCount>=1:localCount>=2",art)
+        self.assertIn("profile.artworkMb()*1024*1024",art)
+        self.assertIn("networkCount>=1:localCount>=workers",art)
         self.assertIn("getGlobalVisibleRect",art)
         self.assertIn("postOnAnimation",art)
         self.assertIn("setDuration(105)",style)

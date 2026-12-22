@@ -21,22 +21,35 @@ final class NativeArtwork {
     record Result(Bitmap bitmap, AppArtworkPolicy.Stamp stamp) {}
     interface Decode { Result load(String key); }
     private record Slot(ImageView view,String key,boolean remote) {}
-    private final ExecutorService local = Executors.newFixedThreadPool(2);
-    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final ExecutorService local;
+    private final ExecutorService network = Executors.newSingleThreadExecutor(BackgroundWorkers.factory("network-art"));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayList<Slot> slots = new ArrayList<>();
     private final Set<String> flight = new HashSet<>(), failed = new HashSet<>();
     private final Set<String> stale = new HashSet<>(), invalidatedFlight = new HashSet<>();
     private final Map<String, AppArtworkPolicy.Stamp> systemStamps = new HashMap<>();
-    private final LruCache<String, Bitmap> cache = new LruCache<>(12*1024*1024) {
-        @Override protected int sizeOf(String key,Bitmap value) {return value.getAllocationByteCount();}
-    };
+    private final LruCache<String, Bitmap> cache;
+    private final int workers;
+    private long heldUntil;
+    private final Runnable resume=this::request;
     private final Decode decoder;
     private final View root;
     private final Rect bounds = new Rect();
     private boolean active, posted, closed;
     private int localCount, networkCount, epoch;
-    NativeArtwork(View root, Decode decoder) { this.root=root;this.decoder=decoder; }
+    NativeArtwork(View root, Decode decoder, ResourcePolicy.Profile profile) {
+        this.root=root;this.decoder=decoder;workers=profile.artworkWorkers();
+        local=Executors.newFixedThreadPool(workers,BackgroundWorkers.factory("local-art"));
+        cache=new LruCache<>(profile.artworkMb()*1024*1024){
+            @Override protected int sizeOf(String key,Bitmap value){return value.getAllocationByteCount();}
+        };
+    }
+    void hold(long duration){
+        heldUntil=Math.max(heldUntil,android.os.SystemClock.elapsedRealtime()+duration);
+        main.removeCallbacks(resume);
+        if(active&&!closed)main.postDelayed(resume,Math.max(0,heldUntil-android.os.SystemClock.elapsedRealtime()));
+    }
+    private boolean held(){return android.os.SystemClock.elapsedRealtime()<heldUntil;}
 
     void reset(boolean clearCache) {
         epoch++;
@@ -92,15 +105,16 @@ final class NativeArtwork {
         // A result captured before leaving Home must not arrive after a later
         // foreground metadata check and reintroduce a pre-switch icon.
         if(!show)for(String key:flight)if(key.startsWith("app:"))invalidatedFlight.add(key);
-        if(show)request();
+        if(show)request();else main.removeCallbacks(resume);
     }
     void request() {
         if(!active||closed||posted)return;
+        if(held()){main.removeCallbacks(resume);main.postDelayed(resume,Math.max(0,heldUntil-android.os.SystemClock.elapsedRealtime()));return;}
         posted=true;
         root.postOnAnimation(()->{posted=false;drain();});
     }
     private void drain() {
-        if(!active||closed)return;
+        if(!active||closed||held())return;
         for(Slot s:slots) {
             ImageView view=s.view();
             boolean visible=view.isShown()&&view.getGlobalVisibleRect(bounds);
@@ -113,7 +127,7 @@ final class NativeArtwork {
             Bitmap existing=cache.get(s.key());
             if(existing!=null) {view.setImageBitmap(existing);continue;}
             if(flight.contains(s.key()))continue;
-            if(s.remote()?networkCount>=1:localCount>=2)continue;
+            if(s.remote()?networkCount>=1:localCount>=workers)continue;
             launch(s);
         }
     }
@@ -145,13 +159,14 @@ final class NativeArtwork {
             });
         });
     }
-    void trim() {
+    void trim(long duration) {
+        hold(duration);
+        invalidatedFlight.addAll(flight);
         cache.evictAll();
         for(Slot s:slots)if(!active||!s.view().getGlobalVisibleRect(bounds))s.view().setImageDrawable(null);
-        if(active)request();
     }
     void close() {
-        active=false;closed=true;slots.clear();cache.evictAll();systemStamps.clear();stale.clear();
+        active=false;closed=true;main.removeCallbacks(resume);slots.clear();cache.evictAll();systemStamps.clear();stale.clear();
         local.shutdownNow();network.shutdownNow();
     }
 }
