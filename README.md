@@ -8,7 +8,7 @@ PowerLauncher is an independent Android TV and Fire TV launcher, part of the Pow
 
 ## Native Home beta
 
-PowerLauncher 0.9.7 Beta builds on the standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The native visual presets and functionality remain. PowerBackdrop videos now play locally using server-optimized files, paired posters and the native Android video pipeline.
+PowerLauncher 0.9.8 Beta builds on the standalone native Android release. The launcher, settings, Watch Next and PowerBackdrop integration no longer depend on Flutter; Classic mode, online wallpaper services and the in-app updater are retired. The native visual presets and functionality remain. PowerBackdrop videos now play locally using server-optimized files, paired posters and the native Android video pipeline.
 
 Upgrade in place from 0.9.1 or earlier PowerLauncher releases. Native settings, the previous provider selection, and the legacy SQLite layout are retained. The database is read-only and native layout changes remain separate. Third-party Arc Launcher settings are not automatically imported. Use Menu or Settings to customize Home.
 
@@ -25,9 +25,9 @@ The signed release contains Android bytecode and resources with no native ABI li
 - On-demand wallpaper refresh via an authorized ADB command, without opening PowerLauncher.
 - Corrected wallpaper provider discovery by explicitly retrieving service metadata (including older Fire OS/Android versions).
 
-## Installation — 0.9.7 Beta
+## Installation — 0.9.8 Beta
 
-Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.7-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.7-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
+Download the signed APK for your device from [GitHub Releases](https://github.com/The-Power-0/PowerLauncher/releases/tag/v0.9.8-beta). The universal, ARM32 and ARM64 files are identical architecture-independent APKs; your existing automatic updater can keep using the ARM32 filename. Install with `adb install -r powerlauncher-0.9.8-beta.apk`. This is a beta release, not a production-stable build. A separate package does not automatically import Arc Launcher settings. Test on a spare or secondary TV before switching your primary launcher. Fire OS can restrict setting third-party home activities; keep a working fallback launcher.
 
 ## Wallpaper-only Home mode
 
@@ -58,9 +58,9 @@ The manifest requires the Android `DUMP` permission on the sender (normally avai
 
 ## Video wallpaper performance
 
-With PowerBackdrop 0.6.0 Beta and PowerBackdrop Plugin 0.6.0 Beta, a dedicated Android Media3 engine plays verified local PowerBackdrop files directly into a SurfaceView using hardware codecs only. HEVC is negotiated on capable devices; older servers and plugins retain AVC compatibility. The native launcher remains independent of Flutter and the APK remains architecture-independent (no software codec or native ABI libraries). Local videos and other providers retain the existing Android VideoView path.
+With PowerBackdrop 0.6.3b1 and PowerBackdrop Plugin 0.6.1 Beta, a dedicated Android Media3 engine plays verified local PowerBackdrop files directly into a SurfaceView using hardware codecs only. HEVC is negotiated on capable devices; older servers and plugins retain AVC compatibility. The native launcher remains independent of Flutter and the APK remains architecture-independent (no software codec or native ABI libraries). Local videos and other providers retain the existing Android VideoView path.
 
-The wallpaper surface is sized to the decoded resolution; the launcher does not request an HDMI refresh-rate change. Muted video has no audio or subtitle tracks, small local buffers, and repeat-one playback. Home releases the decoder when leaving, and Wallpaper-only mode retains the existing surface. A 25-second first-frame timeout, rendered-frame watchdog and two 30-second throughput samples distinguish slow initialization, stalled decode output and sustained frame loss. Two restart attempts precede a bounded lower-quality request; static is the last fallback. Manual refresh retries the saved quality. Preparation polling lasts roughly 23 minutes only while waiting, with the usual 30-minute poll otherwise.
+The wallpaper surface is sized to the decoded resolution; the launcher does not request an HDMI refresh-rate change. Muted video has no audio or subtitle tracks, small local buffers, and repeat-one playback. Home releases the decoder when leaving, and Wallpaper-only mode retains the existing surface. A 20-second first-frame timeout and roughly two-second frame-counter watchdog detect decoder and surface stalls. Local recovery uses increasing delays capped at 60 seconds, with no permanent failed state. App installation and critical memory-pressure interruptions receive a grace period before any quality reduction. Three meaningful failures can request a lower tier; two 30-second throughput samples detect sustained frame loss. After five minutes of stable rendering the preferred quality is retried, with a 15-minute promotion cooldown. Manual refresh retries the saved quality immediately. Preparation polling slows to two minutes after the initial pending window; steady-state polling remains 30 minutes. Physical Fire TV validation is pending.
 
 Select 1080p/60 on Fire TV Stick Lite or 4K/60 on Fire TV Stick 4K Plus as experimental targets. Use the reported decoder, format, FPS, drop count, startup, process memory/CPU and input dispatch latency in Home Assistant before judging success. Playback measurements are renderer counters and sampled diagnostics, not verified display output or a claim of sustained 60 FPS. No device-specific performance results are available until tested on hardware.
 
