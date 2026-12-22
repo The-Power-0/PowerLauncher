@@ -477,6 +477,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private boolean deferredWatchForce;
     private FrameLayout root;
     private View shade;
+    private GradientDrawable fallbackGradient;
+    private boolean videoVisible,groupsRenderDeferred,watchRenderDeferred;
     private LinearLayout body,bar,home,watchArea,groupsArea;
     private ScrollView scroll;
     private TextClock clock,date;
@@ -545,12 +547,12 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(artwork!=null)artwork.hold(duration);
     }
     private void scheduleArtworkCheck(long delay){
-        if(closed||!foreground)return;
+        if(closed||!foreground||wallpaperOnly)return;
         ui.removeCallbacks(appArtworkCheck);
         ui.postDelayed(appArtworkCheck,Math.max(delay,quietRemaining()));
     }
     private void checkAppArtwork(){
-        if(closed||!foreground||artwork==null)return;
+        if(closed||!foreground||wallpaperOnly||artwork==null)return;
         if(quietRemaining()>0){scheduleArtworkCheck(0);return;}
         if(packageLayoutDirty){packageLayoutDirty=false;reload();}
         for(String key:pendingAppArtwork)artwork.invalidate(key);
@@ -635,8 +637,6 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         appearance=new NativeAppearance(this,prefs,legacy);
         width=getResources().getDisplayMetrics().widthPixels;
         root=new FrameLayout(this);
-        root.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-            new int[]{0xff0d172b,0xff1c1640,0xff0a1424}));
         backgroundGradient();
         poster=new ImageView(this);poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
         poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -716,7 +716,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         try{
             ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
             NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
-            network.setText(caps==null?"Offline":caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)?"Ethernet":"Connected");
+            String status=caps==null?"Offline":caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)?"Ethernet":"Connected";
+            if(!status.contentEquals(network.getText()))network.setText(status);
         }catch(RuntimeException e){network.setText("");}
         updateHeaderVisibility();
         if(!foreground||!flag("show_wifi_widget_in_status_bar",false))return;
@@ -736,7 +737,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     result=android.text.format.Formatter.formatShortFileSize(this,bucket.getRxBytes()+bucket.getTxBytes())+"  "+("weekly".equals(period)?"week":"monthly".equals(period)?"month":"today");
                 }else result="Usage access needed";
             }catch(Exception ignored){}
-            String message=result;ui.post(()->{if(foreground&&usage==target)target.setText(message);});
+            String message=result;ui.post(()->{if(foreground&&usage==target&&!message.contentEquals(target.getText()))target.setText(message);});
         });
         ui.postDelayed(usagePoll,300000);
     }
@@ -806,6 +807,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(wallpaperOnly||!foreground||closed||!hasWindowFocus()||body==null)return;
         ui.removeCallbacks(wallpaperIdle);
         wallpaperOnly=true;wallpaperFocus=focused;
+        // No hidden grid work while the video and status bar are on screen.
+        ui.removeCallbacks(appArtworkCheck);ui.removeCallbacks(watchPoll);ui.removeCallbacks(heroUpdate);
+        artwork.active(false);
         previousDescendantFocusability=body.getDescendantFocusability();
         body.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         body.setFocusableInTouchMode(true);body.requestFocus();
@@ -824,7 +828,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         body.setFocusableInTouchMode(false);body.setFocusable(false);
         View restore=focusViews.get(wallpaperFocus);
         if(restore==null||!restore.isShown()||!restore.requestFocus())homeTop();
-        updateHeaderVisibility();artwork.request();
+        updateHeaderVisibility();artwork.active(foreground);
+        if(groupsRenderDeferred){groupsRenderDeferred=false;renderGroups();}
+        if(watchRenderDeferred){watchRenderDeferred=false;renderWatch(true);}
+        updateHeroNow();
+        scheduleArtworkCheck(0);refreshWatch(false);
         scheduleWallpaperIdle();
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
@@ -916,6 +924,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         prefs.edit().putBoolean(key,!flag(key,fallback)).apply();change.run();
     }
     private String checked(String name,boolean on){return (on?"✓  ":"     ")+name;}
+    private String installedVersion(){
+        try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "Beta";}
+    }
     private void settings(){
         showMenu("PowerLauncher Settings",new String[]{
             "Appearance & focus","Home layout & categories","Watch Next","Wallpaper & PowerBackdrop",
@@ -929,7 +940,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             case 5->remoteSettings();
             case 6->open(new Intent(Settings.ACTION_SETTINGS));
             case 7->new AlertDialog.Builder(this).setTitle("PowerLauncher").setMessage(
-                "Native Home • 0.9.7 Beta\nAndroid Views, no live blur.\n" +
+                "Native Home • "+installedVersion()+"\nAndroid Views, no live blur.\n" +
                 "PowerBackdrop refresh and existing app layouts are retained.\n" +
                 "Native Android app. Update through Home Assistant or GitHub.\nhttps://github.com/The-Power-0/PowerLauncher")
                 .setPositiveButton("Close",null).show();
@@ -1192,6 +1203,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     private void renderGroups(){
         if(snapshot==null||closed)return;
+        if(wallpaperOnly){groupsRenderDeferred=true;return;}
+        groupsRenderDeferred=false;
         String previous=focused;
         clearSection(groupsArea,"app.");
         View first=null;
@@ -1251,6 +1264,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void refreshWatch(boolean force){
         ui.removeCallbacks(watchPoll);
         if(!foreground||closed)return;
+        if(wallpaperOnly){deferredWatchForce|=force;return;}
         if(quietRemaining()>0){
             deferredWatchForce|=force;
             ui.postDelayed(watchPoll,quietRemaining());return;
@@ -1275,7 +1289,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     if(quietRemaining()==0)renderWatch(false);
                 }
                 if(watchPending){watchPending=false;refreshWatch(true);}
-                else if(foreground&&flag("show_watch_next_section",false))ui.postDelayed(watchPoll,quietRemaining()>0?quietRemaining():300000);
+                else if(foreground&&!wallpaperOnly&&flag("show_watch_next_section",false))ui.postDelayed(watchPoll,quietRemaining()>0?quietRemaining():300000);
             });
         });
     }
@@ -1301,6 +1315,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private String string(Map<String,Object> item,String key){Object v=item.get(key);return v==null?"":v.toString();}
     private void renderWatch(boolean force){
         if(closed||watchArea==null)return;
+        if(wallpaperOnly){watchRenderDeferred=true;return;}
+        watchRenderDeferred=false;
         List<Map<String,Object>> next=filteredWatch();
         if(!force&&displayedNext.equals(next))return;
         String previous=focused;displayedNext=next;
@@ -1378,7 +1394,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         watchArea.addView(panel,-1,-2);heroItem=item;updateHeroNow();
     }
     private void updateHeroNow(){
-        if(heroItem==null||heroImage==null||closed)return;
+        if(heroItem==null||heroImage==null||closed||wallpaperOnly)return;
         heroTitle.setText(string(heroItem,"title"));heroDetail.setText(episode(heroItem));
         heroDescription.setText(string(heroItem,"description"));
         String key=artKey(heroItem);artwork.attach(heroImage,key!=null?key:"app:"+string(heroItem,"packageName"),key!=null);
@@ -1463,7 +1479,19 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void backgroundGradient(){
         int[][] colors={{0xff0d172b,0xff1c1640,0xff0a1424},{0xff0a2934,0xff164e63,0xff16244d},
                         {0xff1e111c,0xff63343a,0xff2e121f},{0xff090909,0xff111111,0xff090909}};
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[NativeLayout.clamp(number("native_gradient",0),0,3)]));
+        fallbackGradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[NativeLayout.clamp(number("native_gradient",0),0,3)]);
+        if(!videoVisible)root.setBackground(fallbackGradient);
+    }
+    /** The SurfaceView provides the moving background. Drop the decorative
+     * gradient from the window's draw tree only after a rendered frame. */
+    private void showVideoFrame(boolean shown){
+        if(poster==null||root==null)return;
+        if(videoVisible!=shown){
+            videoVisible=shown;
+            root.setBackground(shown?null:fallbackGradient);
+        }
+        int visibility=shown?View.INVISIBLE:View.VISIBLE;
+        if(poster.getVisibility()!=visibility)poster.setVisibility(visibility);
     }
     private void timeWallpaper(boolean day){
         String part=day?"day":"night";
@@ -1587,11 +1615,11 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(current==null||!canRecoverCached(activeUri))return;
         try{
             HardwareWallpaperPlayer.Progress sample=current.progress();
-            if(!sample.surfaceReady())poster.setVisibility(View.VISIBLE);
+            if(!sample.surfaceReady())showVideoFrame(false);
             String reason=videoWatchdog.observe(sample.frames(),sample.position(),sample.surfaceReady(),
                 sample.playing(),sample.buffering(),android.os.SystemClock.elapsedRealtime());
             if(reason!=null){recoverHardware(current,reason);return;}
-            if(videoWatchdog.progressed())poster.setVisibility(View.INVISIBLE);
+            if(videoWatchdog.progressed())showVideoFrame(true);
             if(!sample.playing()&&!sample.buffering())current.resumeIfPaused();
         }catch(RuntimeException e){recoverHardware(current,"decoder state unavailable");return;}
         ui.postDelayed(videoCheck,videoWatchdog.nextDelay());
@@ -1689,7 +1717,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     try{sample=hardwareVideo.progress();}catch(RuntimeException e){failure("first-frame state unavailable");return;}
                     long now=android.os.SystemClock.elapsedRealtime();
                     videoWatchdog.firstFrame(sample.frames(),sample.position(),now);
-                    poster.setVisibility(View.INVISIBLE);
+                    showVideoFrame(true);
                     ui.removeCallbacks(videoStartup);
                     ui.removeCallbacks(videoCheck);ui.postDelayed(videoCheck,videoWatchdog.nextDelay());
                     playbackSamples=0;lastHealthSample=now;lastPlayingReport=now;
@@ -1724,7 +1752,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             try{old.release();}catch(RuntimeException e){Log.w("PowerLauncher","Hardware video release",e);}
         }
         if(video!=null){VideoView old=video;video=null;try{old.stopPlayback();}catch(RuntimeException e){Log.w("PowerLauncher","Video release failed",e);}finally{root.removeView(old);}}
-        poster.setVisibility(View.VISIBLE);
+        showVideoFrame(false);
     }
     private void play(String uri){
         if(!foreground||!flag("native_video_enabled",true)||uri==null)return;
@@ -1745,7 +1773,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         });
         v.setOnInfoListener((p,what,extra)->{
             if(video==v&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
-                poster.setVisibility(View.INVISIBLE);ui.removeCallbacks(videoStartup);
+                showVideoFrame(true);ui.removeCallbacks(videoStartup);
             }
             return false;
         });

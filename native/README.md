@@ -1,4 +1,4 @@
-# Native launcher 0.9.9 beta
+# Native launcher 0.9.10 beta
 
 The active Android build includes only the native launcher, screensaver, refresh receiver and vendored Projectivy provider API. Flutter-era files are retained as reference and legacy data remains readable. No Flutter SDK is needed to build. Online sources and in-app updates are deliberately out of scope.
 
@@ -45,3 +45,8 @@ Run python3 native/test_home.py for static and SQL schema checks; use native/ver
 - Lite / Android low-RAM: 4 MiB artwork cache, one local artwork worker, 4 MiB Media3 target buffer, smaller artwork. 4K Plus: 8 MiB artwork cache, two workers, 8 MiB video target. Unknown devices retain the standard budget.
 - Install/update apps while playing video, verify the existing artwork stays visible, package events settle for seven seconds before metadata refresh, and fresh icons appear afterwards. Android may deliver package events only after installation; this is not an installer-wide lock.
 - Signal memory pressure and verify artwork does not immediately refill; foreground recovery is automatic after the 15/30-second grace period. Keep the same wallpaper and compare PSS and frame counts against 0.9.8. These are starting budgets, not measured optimal values.
+
+## Rendering and wallpaper-only mode (0.9.10)
+- Compare `adb shell dumpsys SurfaceFlinger` and gfxinfo while Home shows its grid and while wallpaper-only mode is active. Verify the live surface stays attached and the configured gradient reappears on a failed/static wallpaper.
+- While idle, install an app or let Watch Next refresh. On wake, check deferred app and Watch Next updates, focus restoration, navigation, and artwork. In-flight work may finish, but hidden sections do not rebuild until wake.
+- Verify app icon transparency, static wallpaper, gradient and every appearance preset. This release avoids duplicate bitmap/status assignments without changing the existing theme.
