@@ -177,7 +177,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(POWERBACKDROP_UUID.equals(uuid))result.put("pending",true);
         return result;
     }
-    private Map<String, Object> getPluginWallpaper(String uuid, int fallback, String knownPoster) {
+    private Map<String, Object> getPluginWallpaper(String uuid, int fallback, String knownPoster, int ticket) {
+        if(!wallWorkCurrent(ticket))return providerUnavailable(uuid);
         ResolveInfo provider = findWallpaperProvider(uuid);
         if (provider == null || provider.serviceInfo == null) {
             return providerUnavailable(uuid);
@@ -204,11 +205,14 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
 
         try {
             IWallpaperProviderService service = serviceFuture.get(10, TimeUnit.SECONDS);
+            if(!wallWorkCurrent(ticket))return providerUnavailable(uuid);
             // WallpaperType.IMAGE / WallpaperType.VIDEO
             List<Wallpaper> usable = new ArrayList<>();
             boolean powerBackdrop="com.power.powerbackdrop".equals(provider.serviceInfo.packageName);
             if(powerBackdrop)try{service.setPreferences(new org.json.JSONObject().put("fallback",fallback).toString());}catch(Exception ignored){}
+            if(!wallWorkCurrent(ticket))return providerUnavailable(uuid);
             List<Wallpaper> wallpapers=service.getWallpapers(Event.TimeElapsed.INSTANCE);
+            if(!wallWorkCurrent(ticket))return providerUnavailable(uuid);
             Map<String, Object> result = new HashMap<>();
             if(powerBackdrop){
                 try{
@@ -466,7 +470,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
 
         private final ExecutorService data = Executors.newSingleThreadExecutor(BackgroundWorkers.factory("layout"));
-    private final ExecutorService walls = Executors.newSingleThreadExecutor();
+    private final ExecutorService walls = Executors.newSingleThreadExecutor(BackgroundWorkers.factory("wallpaper"));
     // Diagnostic delivery must never delay cached playback or provider refresh.
     private final ExecutorService wallReports = new java.util.concurrent.ThreadPoolExecutor(
         1,1,0L,TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1),
@@ -507,8 +511,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private final Runnable playbackSample=this::samplePlayback;
     private int playbackSamples;
     private File docs;
-    private boolean foreground,busy,pending,dirty=true,closed,watchBusy,watchPending;
-    private int revision,generation,watchGeneration;
+    private volatile boolean foreground,closed;
+    private boolean busy,pending,dirty=true,watchBusy,watchPending;
+    private volatile int revision,generation,watchGeneration,foregroundEpoch;
+    private final ForegroundPolicy foregroundPolicy=new ForegroundPolicy();
     private int width;
     private String focused="",activeUri,wallKey="";
     private int providerRetry;
@@ -571,18 +577,20 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         // resolve on their first decode. Never decode all bitmaps on every Home press.
         Map<String,AppArtworkPolicy.Stamp> previous=artwork.appStamps();
         if(previous.isEmpty())return;
-        artworkCheckBusy=true;
+        artworkCheckBusy=true;int ticket=foregroundEpoch;
         data.execute(()->{
             Map<String,AppArtworkPolicy.Stamp> changed=new HashMap<>();
             PackageManager pm=getPackageManager();
             for(var entry:previous.entrySet()){
+                if(!foreground||foregroundEpoch!=ticket)break;
                 NativeAppArtwork.Source current=NativeAppArtwork.resolve(pm,entry.getKey().substring(4));
                 if(AppArtworkPolicy.changed(entry.getValue(),current==null?null:current.stamp()))
                     changed.put(entry.getKey(),entry.getValue());
             }
             ui.post(()->{
                 artworkCheckBusy=false;if(closed)return;
-                changed.forEach(artwork::invalidateIfCurrent);
+                if(foreground&&foregroundEpoch==ticket)changed.forEach(artwork::invalidateIfCurrent);
+                else artworkCheckPending=true;
                 if(artworkCheckPending){artworkCheckPending=false;scheduleArtworkCheck(0);}
             });
         });
@@ -592,7 +600,12 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         toast("App artwork refresh requested");
     }
     private final BroadcastReceiver statusChanged=new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){if(foreground)updateStatus();}
+        @Override public void onReceive(Context c,Intent i){
+            String action=i.getAction();
+            if(Intent.ACTION_SCREEN_OFF.equals(action)||Intent.ACTION_SCREEN_ON.equals(action)){
+                foregroundPolicy.interactive=Intent.ACTION_SCREEN_ON.equals(action);reconcileForeground("screen");
+            }else if(foreground)updateStatus();
+        }
     };
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private boolean flag(String k,boolean d){return prefs.getBoolean(k,legacy.getBoolean("flutter."+k,d));}
@@ -677,6 +690,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
             if(launcherApps!=null)launcherApps.registerCallback(appChanges,ui);
         }catch(RuntimeException e){launcherApps=null;Log.w("PowerLauncher","Package callback unavailable; using broadcasts and Home checks",e);}
         IntentFilter status=new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
+        status.addAction(Intent.ACTION_SCREEN_OFF);status.addAction(Intent.ACTION_SCREEN_ON);
         registerReceiver(statusChanged,status);
     }
     private void createHeader(){
@@ -731,7 +745,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(!foreground||!flag("show_wifi_widget_in_status_bar",false))return;
         TextView target=usage;
         String period=value("wifi_usage_period","daily");
+        int ticket=foregroundEpoch;
         watchWork.execute(()->{
+            if(!foreground||foregroundEpoch!=ticket)return;
             String result="Usage unavailable";
             try{
                 AppOpsManager ops=(AppOpsManager)getSystemService(APP_OPS_SERVICE);
@@ -745,13 +761,25 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     result=android.text.format.Formatter.formatShortFileSize(this,bucket.getRxBytes()+bucket.getTxBytes())+"  "+("weekly".equals(period)?"week":"monthly".equals(period)?"month":"today");
                 }else result="Usage access needed";
             }catch(Exception ignored){}
-            String message=result;ui.post(()->{if(foreground&&usage==target&&!message.contentEquals(target.getText()))target.setText(message);});
+            String message=result;ui.post(()->{if(foreground&&foregroundEpoch==ticket&&usage==target&&!message.contentEquals(target.getText()))target.setText(message);});
         });
         ui.postDelayed(usagePoll,300000);
     }
     @Override protected void onResume(){
         super.onResume();if(isFinishing()||root==null)return;
-        foreground=true;exitWallpaperOnly();videoWatchdog.resetBudget();artwork.active(true);updateStatus();
+        foregroundPolicy.resumed=true;foregroundPolicy.focused=hasWindowFocus();
+        android.os.PowerManager power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
+        foregroundPolicy.interactive=power==null||power.isInteractive();
+        reconcileForeground("resume");
+    }
+    private void reconcileForeground(String reason){
+        if(root==null||artwork==null||closed)return;
+        boolean allow=foregroundPolicy.allowsWork()&&!isFinishing();
+        if(allow==foreground)return;
+        if(!allow){suspendForeground(reason);return;}
+        foreground=true;foregroundEpoch++;
+        Log.i("PowerLauncher","Foreground resources active: "+reason);
+        exitWallpaperOnly();videoWatchdog.resetBudget();artwork.active(true);updateStatus();
         videoWatchdog.pressure(android.os.SystemClock.elapsedRealtime(),20000L);
         scheduleWallpaperIdle();
         WallpaperRefreshReceiver.setListener(()->{
@@ -770,16 +798,32 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         scheduleArtworkCheck(0);
         refreshWatch(false);
     }
-    @Override protected void onPause(){
-        foreground=false;revision++;
+    private void suspendForeground(String reason){
+        if(!foreground)return;
+        foreground=false;foregroundEpoch++;revision++;generation++;watchGeneration++;
+        if(busy)pending=true;
+        if(watchBusy)watchPending=true;
         ui.removeCallbacks(wallpaperIdle);wallpaperWakeKeys.clear();wakeTouch=false;
         ui.removeCallbacks(poll);ui.removeCallbacks(watchPoll);ui.removeCallbacks(heroUpdate);ui.removeCallbacks(usagePoll);
         ui.removeCallbacks(appArtworkCheck);
         if(artwork!=null)artwork.active(false);
-        WallpaperRefreshReceiver.setListener(null);if(root!=null)stopVideo();super.onPause();
+        WallpaperRefreshReceiver.setListener(null);
+        if(root!=null)stopVideo();
+        Log.i("PowerLauncher","Foreground resources suspended: "+reason+"; video references cleared="+(hardwareVideo==null&&video==null));
+    }
+    @Override protected void onPause(){
+        foregroundPolicy.resumed=false;reconcileForeground("pause");super.onPause();
+    }
+    @Override protected void onStop(){
+        foregroundPolicy.resumed=false;reconcileForeground("stop");
+        if(artwork!=null)artwork.trimInactive();super.onStop();
+    }
+    @Override public void onTopResumedActivityChanged(boolean top){
+        super.onTopResumedActivityChanged(top);
+        foregroundPolicy.top=top;reconcileForeground("top-resumed="+top);
     }
     @Override protected void onDestroy(){
-        closed=true;ui.removeCallbacks(wallpaperIdle);generation++;watchGeneration++;if(root!=null)stopVideo();
+        suspendForeground("destroy");closed=true;ui.removeCallbacks(wallpaperIdle);generation++;watchGeneration++;if(root!=null)stopVideo();
         if(root!=null){unregisterReceiver(packages);unregisterReceiver(statusChanged);}
         if(launcherApps!=null)try{launcherApps.unregisterCallback(appChanges);}catch(RuntimeException ignored){}
         ui.removeCallbacks(appArtworkCheck);
@@ -846,8 +890,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
-        if(hasFocus){scheduleWallpaperIdle();resumeCachedVideo();}
-        else ui.removeCallbacks(wallpaperIdle);
+        foregroundPolicy.focused=hasFocus;reconcileForeground("window-focus="+hasFocus);
     }
     private boolean wallpaperNavigationKey(int key){
         return switch(key){
@@ -1195,7 +1238,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
     private void reload(){
         if(closed||data.isShutdown())return;
         dirty=true;int token=++generation;
+        if(!foreground)return;
         data.execute(()->{
+            if(!foreground||generation!=token)return;
             NativeLayout.Snapshot result;
             try {result=layout.load();}catch(RuntimeException e){Log.w("PowerLauncher","Layout refresh failed",e);return;}
             ui.post(()->{
@@ -1289,7 +1334,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(watchBusy){watchPending|=force;return;}
         watchBusy=true;int version=++watchGeneration;
         watchWork.execute(()->{
-            List<Map<String,Object>> result=getWatchNextItems(50);
+            List<Map<String,Object>> result=foreground&&watchGeneration==version?getWatchNextItems(50):Collections.emptyList();
             ui.post(()->{
                 watchBusy=false;
                 if(closed)return;
@@ -1403,6 +1448,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         watchArea.addView(panel,-1,-2);heroItem=item;updateHeroNow();
     }
     private void updateHeroNow(){
+        if(!foreground)return;
         if(heroItem==null||heroImage==null||closed||wallpaperOnly)return;
         heroTitle.setText(string(heroItem,"title"));heroDetail.setText(episode(heroItem));
         heroDescription.setText(string(heroItem,"description"));
@@ -1780,7 +1826,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         if(hardwareVideo!=null){
             HardwareWallpaperPlayer old=hardwareVideo;hardwareVideo=null;
             try{reportPlayback(old,"stopped","");}catch(RuntimeException ignored){}
-            try{old.release();}catch(RuntimeException e){Log.w("PowerLauncher","Hardware video release",e);}
+            try{old.release();Log.i("PowerLauncher","Wallpaper hardware player released");}catch(RuntimeException e){Log.w("PowerLauncher","Hardware video release",e);}
         }
         if(video!=null){VideoView old=video;video=null;try{old.stopPlayback();}catch(RuntimeException e){Log.w("PowerLauncher","Video release failed",e);}finally{root.removeView(old);}}
         showVideoFrame(false);
@@ -1812,8 +1858,10 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         ui.postDelayed(videoStartup,12000);
         v.setVideoURI(source);v.setFocusable(false);v.setFocusableInTouchMode(false);
     }
+    private boolean wallWorkCurrent(int ticket){return foreground&&!closed&&revision==ticket;}
     private void wallpaper(boolean force){
-        if(!foreground||closed)return;
+        if(closed)return;
+        if(!foreground){pending=true;return;}
         ui.removeCallbacks(poll);
         if(busy){revision++;pending=true;return;}
         busy=true;pending=false;int id=++revision;
@@ -1844,6 +1892,7 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
         walls.execute(()->{
             Bitmap bitmap=null;String uri=null,decodedPoster=null;boolean success=false,waiting=false,confirmedStill=false,confirmedVideo=false;int actualFallback=previousFallback;
             try{
+                if(!wallWorkCurrent(id))throw new java.util.concurrent.CancellationException();
                 if(uuid.isEmpty()){
                     if(same&&!force&&(hasPoster||previousUri!=null)){uri=previousUri;success=true;}
                     else if(!local.isEmpty()){uri=local;success=true;}
@@ -1861,7 +1910,9 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                         ui.post(()->{if(id==revision&&foreground&&previous!=null){poster.setImageBitmap(previous);displayedPosterUri=null;}});
                     }
                     if(force||!cached.exists()||!same){
-                        Map<String,Object> result=getPluginWallpaper(uuid,fallback,saved.isFile()?knownPoster:null);
+                        if(!wallWorkCurrent(id))throw new java.util.concurrent.CancellationException();
+                        Map<String,Object> result=getPluginWallpaper(uuid,fallback,saved.isFile()?knownPoster:null,id);
+                        if(!wallWorkCurrent(id))throw new java.util.concurrent.CancellationException();
                         if(result.get("fallback") instanceof Number n)actualFallback=n.intValue();
                         waiting=Boolean.TRUE.equals(result.get("pending"));
                         if("video".equals(result.get("type"))&&result.get("uri") instanceof String source&&!source.startsWith("file:")){
@@ -1888,6 +1939,8 @@ private List<Map<String, Serializable>> getWallpaperProviders() {
                     }else{uri=previousUri;success=true;}
                     if((!success||waiting)&&uri==null&&same&&previousUri!=null)uri=previousUri;
                 }
+            }catch(java.util.concurrent.CancellationException ignored){
+                // Stale foreground work is discarded by the UI completion below.
             }catch(Exception e){
                 Log.w("PowerLauncher","Wallpaper unavailable",e);
                 if(POWERBACKDROP_UUID.equals(uuid)){waiting=true;if(uri==null)uri=previousUri;}

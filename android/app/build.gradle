@@ -38,7 +38,7 @@ android {
                 include 'com/leanbitlab/ltvL/MainActivity.java', 'com/leanbitlab/ltvL/NativeAppearance.java',
                         'com/leanbitlab/ltvL/NativeArtwork.java', 'com/leanbitlab/ltvL/NativeLayout.java',
                         'com/leanbitlab/ltvL/AppArtworkPolicy.java', 'com/leanbitlab/ltvL/NativeAppArtwork.java',
-                        'com/leanbitlab/ltvL/PlaybackHealth.java', 'com/leanbitlab/ltvL/HardwareWallpaperPlayer.java', 'com/leanbitlab/ltvL/VideoWatchdog.java', 'com/leanbitlab/ltvL/HomeIdlePolicy.java',
+                        'com/leanbitlab/ltvL/PlaybackHealth.java', 'com/leanbitlab/ltvL/HardwareWallpaperPlayer.java', 'com/leanbitlab/ltvL/VideoWatchdog.java', 'com/leanbitlab/ltvL/HomeIdlePolicy.java', 'com/leanbitlab/ltvL/ForegroundPolicy.java',
                         'com/leanbitlab/ltvL/CodecModePolicy.java', 'com/leanbitlab/ltvL/ResourcePolicy.java', 'com/leanbitlab/ltvL/BackgroundWorkers.java',
                         'com/leanbitlab/ltvL/ClockScreensaverService.java', 'com/leanbitlab/ltvL/WallpaperRefreshReceiver.java',
                         '**/wallpaperprovider/api/**'
@@ -58,8 +58,8 @@ android {
         compileSdk 36
         minSdkVersion 24
         targetSdk 35
-        versionCode 912
-        versionName "0.9.12-beta"
+        versionCode 913
+        versionName "0.9.13-beta"
     }
 
     signingConfigs {

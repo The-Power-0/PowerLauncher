@@ -35,8 +35,10 @@ final class NativeArtwork {
     private final Decode decoder;
     private final View root;
     private final Rect bounds = new Rect();
-    private boolean active, posted, closed;
-    private int localCount, networkCount, epoch;
+    private volatile boolean active, closed;
+    private boolean posted;
+    private int localCount, networkCount;
+    private volatile int epoch, activeEpoch;
     NativeArtwork(View root, Decode decoder, ResourcePolicy.Profile profile) {
         this.root=root;this.decoder=decoder;workers=profile.artworkWorkers();
         local=Executors.newFixedThreadPool(workers,BackgroundWorkers.factory("local-art"));
@@ -101,6 +103,7 @@ final class NativeArtwork {
     void retryAppFailures(){failed.removeIf(key->key.startsWith("app:"));request();}
     void retryFailures(){failed.clear();request();}
     void active(boolean show) {
+        if(active!=show)activeEpoch++;
         active=show;
         // A result captured before leaving Home must not arrive after a later
         // foreground metadata check and reintroduce a pre-switch icon.
@@ -137,18 +140,18 @@ final class NativeArtwork {
     }
     private void launch(Slot slot) {
         String key=slot.key(); boolean remote=slot.remote();
-        int version=epoch;
+        int version=epoch, ticket=activeEpoch;
         flight.add(key);
         if(remote)networkCount++;else localCount++;
         (remote?network:local).execute(()->{
             Result result=null;
-            try {result=decoder.load(key);}catch(RuntimeException ignored){}
+            try {if(active&&!closed&&activeEpoch==ticket&&epoch==version)result=decoder.load(key);}catch(RuntimeException ignored){}
             Result value=result;
             main.post(()->{
                 flight.remove(key);if(remote)networkCount--;else localCount--;
                 boolean obsolete=invalidatedFlight.remove(key);
                 if(closed)return;
-                if(version==epoch&&!obsolete) {
+                if(active&&activeEpoch==ticket&&version==epoch&&!obsolete) {
                     if(value==null||value.bitmap()==null)failed.add(key);
                     else {
                         cache.put(key,value.bitmap());stale.remove(key);
@@ -168,6 +171,12 @@ final class NativeArtwork {
         invalidatedFlight.addAll(flight);
         cache.evictAll();
         for(Slot s:slots)if(!active||!s.view().getGlobalVisibleRect(bounds))s.view().setImageDrawable(null);
+    }
+    // Drop artwork buffers when Home is actually stopped; retain the wallpaper poster separately.
+    void trimInactive() {
+        if(active||closed)return;
+        invalidatedFlight.addAll(flight);cache.evictAll();
+        for(Slot s:slots)s.view().setImageDrawable(null);
     }
     void close() {
         active=false;closed=true;main.removeCallbacks(resume);slots.clear();cache.evictAll();systemStamps.clear();stale.clear();

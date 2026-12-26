@@ -7,6 +7,19 @@ layout = (java/"NativeLayout.java").read_text()
 art = (java/"NativeArtwork.java").read_text()
 style = (java/"NativeAppearance.java").read_text()
 class NativeHome(unittest.TestCase):
+    def test_foreground_isolation(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac","-d",out,str(java/"ForegroundPolicy.java"),"native/ForegroundPolicyTest.java"],check=True)
+            subprocess.run(["java","-cp",out,"com.omeda.arc.ForegroundPolicyTest"],check=True)
+        for signal in ("foregroundPolicy.focused=hasFocus", "foregroundPolicy.top=top", "foregroundPolicy.resumed=false", "Intent.ACTION_SCREEN_OFF"):
+            self.assertIn(signal,src)
+        suspend=src.split("private void suspendForeground(",1)[1].split("@Override protected void onPause",1)[0]
+        for contract in ("foreground=false", "revision++", "stopVideo()", "artwork.active(false)", "WallpaperRefreshReceiver.setListener(null)", "removeCallbacks(poll)"):
+            self.assertIn(contract,suspend)
+        self.assertIn("foreground&&!closed&&revision==ticket",src)
+        self.assertIn("if(!wallWorkCurrent(ticket))return providerUnavailable(uuid)",src)
+        self.assertIn("artwork.trimInactive()",src)
+        self.assertIn("activeEpoch==ticket",art)
     def test_layout(self):
         db = sqlite3.connect(":memory:")
         db.executescript("""
@@ -178,8 +191,8 @@ class NativeHome(unittest.TestCase):
             self.assertNotIn("stopVideo()",method)
             self.assertNotIn("wallpaper(",method)
             self.assertNotIn("setContentView(",method)
-        self.assertIn("ui.removeCallbacks(wallpaperIdle)",src.split("protected void onPause()",1)[1].split("protected void onDestroy()",1)[0])
-        self.assertIn("else ui.removeCallbacks(wallpaperIdle)",src)
+        self.assertIn("ui.removeCallbacks(wallpaperIdle)",src.split("private void suspendForeground(",1)[1].split("protected void onPause()",1)[0])
+        self.assertIn('reconcileForeground("window-focus="+hasFocus)',src)
         self.assertIn("number(\"wallpaper_idle_seconds\",30)",src)
         self.assertIn("wallpaperWakeKeys.consume",src)
         self.assertIn("HomeIdlePolicy.java",pathlib.Path("android/app/build.gradle").read_text())
